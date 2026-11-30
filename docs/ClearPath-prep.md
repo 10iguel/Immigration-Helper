@@ -70,7 +70,7 @@ Learn these. They make you sound like you measured everything, because you did.
 | Judge vs. me (human check) | Agreed on 13 of 15 (87%) |
 | Cost per question | about **$0.0019** (small talk: $0.0005) |
 | Passages per search / searches per message | 8 / at most 2 |
-| Form review (I-765) | 11 checks; 17 planted mistakes all found; 0 false alarms on a correct form |
+| Form review (I-765) | 29 checks; 35 planted mistakes all found; 0 false alarms on a correct form |
 
 ---
 
@@ -144,6 +144,7 @@ APP_USER 1──N USER_SESSION
 APP_USER 1──N CONVERSATION 1──N MESSAGE 1──N CITATION N──1 USCIS_FORM
 APP_USER 1──N UPLOADED_FORM 1──N FORM_ISSUE          (form review: built for Form I-765)
 USCIS_FORM 1──N UPLOADED_FORM
+APP_USER 1──1 USER_PROFILE                           (My details: optional, at most one per user)
 ```
 
 | Table | Key columns |
@@ -156,6 +157,7 @@ USCIS_FORM 1──N UPLOADED_FORM
 | `uscis_form` | form_id PK ('I-485'), title, edition_date (filled from the PDFs when the API starts) |
 | `uploaded_form` | upload_id PK, user_id FK, form_id FK, original_filename, uploaded_at (no file is stored) |
 | `form_issue` | issue_id PK, upload_id FK, severity, location ('Part 2, Item 8'), message |
+| `user_profile` | **user_id PK and FK** (one row per user), names, a_number, ssn, birth (date, city, state, country), citizenship, address, phones, email; CHECK constraints on each format (fake data only, not encrypted yet) |
 
 **The decisions, and how to say them:**
 1. "Questions and answers share **one `message` table** with a `role` column, because a chat is just an ordered list
@@ -300,12 +302,26 @@ Earlier: *"I'm a US citizen. Can I sponsor my brother?"* Now: *"What about my mo
 - **"What was hardest?"** The vocabulary gap ("green card"), a chunking bug where a rule about Form I-130A was
   buried at the end of another section, and catching the agent answering from memory.
 - **"How does form review work? Is it AI?"** No, on purpose. The I-765 is a fillable PDF with 161 named fields,
-  so code reads exactly what was typed and 11 fixed rules check it (one reason selected, a real mm/dd/yyyy birth
+  so code reads exactly what was typed and 29 fixed rules check it (one reason selected, a real mm/dd/yyyy birth
   date, a 9-digit A-Number…). Each rule cites the instruction it comes from. An AI could miss an error or invent
-  one, and on a legal form either could hurt someone. I tested it with 17 planted mistakes on fake forms: all found,
+  one, and on a legal form either could hurt someone. I tested it with 35 planted mistakes on fake forms: all found,
   each at exactly its location, and a correct form gets no complaints.
-- **"What would you do next?"** Per-user usage limits, more forms in the review (I-130, I-485), and testing with
-  real users.
+- **"How do you decide what's an error and what's a warning?"** "From the instructions, not my opinion. If every
+  applicant must answer it, empty is an error. If it may not apply, like other names or a passport, the
+  instructions say to type 'N/A', so empty is a reminder. '(If any)' items aren't required, and Items 28–31 only
+  count for the category they name. I found the gaps by testing it myself: my first version passed a form with 8
+  required items still empty."
+- **"You store SSNs? How is that safe?"** "Right now, only fake data, and the page says so. I made that trade-off
+  to fit the time I had, and I kept it easy to fix: all the SQL for these details is in one file. Before real users
+  I'd encrypt them in the API with AES-256-GCM, with the key outside the database, so a stolen copy of the database
+  is useless. I'd show only the last 4 digits and ask for the password again before filling a form. Already in
+  place: only the owner can read them, they never appear in logs or error messages, and the filled PDF is never
+  saved."
+- **"Why is `user_id` the primary key of `user_profile`?"** "Each user has at most one set of details, so the
+  user's ID is the key. That makes 'one profile per user' a rule the database enforces, and saving again just
+  replaces the row (`INSERT … ON CONFLICT DO UPDATE`)."
+- **"What would you do next?"** Encrypt the saved details, per-user usage limits, more forms in the review (I-130,
+  I-485), and testing with real users.
 - **"Why not fine-tune a model?"** Forms change, and fine-tuning can't cite a page. RAG can be updated just by
   re-reading the PDF.
 

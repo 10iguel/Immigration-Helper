@@ -13,10 +13,12 @@ from immigration_helper.answering.assistant import Assistant
 from immigration_helper.api.app import create_app
 from immigration_helper.history import ChatService
 from immigration_helper.ingestion import ChunkStore
+from immigration_helper.profiles import ProfileService
 from immigration_helper.review import FormReviewer, ReviewService
 from immigration_helper.storage import (
     Database,
     PostgresConversationStore,
+    PostgresProfileStore,
     PostgresReviewStore,
     PostgresUserStore,
     sync_forms,
@@ -39,7 +41,8 @@ def main() -> None:
     accounts = AccountService(PostgresUserStore(database))
     chats = ChatService(Assistant.build(), PostgresConversationStore(database))
     reviews = ReviewService(FormReviewer(chunks), PostgresReviewStore(database))
-    uvicorn.run(create_app(accounts, chats, reviews, args.secure_cookies), host=args.host, port=args.port)
+    profiles = ProfileService(PostgresProfileStore(database), config.BLANK_I765_PATH.read_bytes())
+    uvicorn.run(create_app(accounts, chats, reviews, profiles, args.secure_cookies), host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

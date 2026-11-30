@@ -1,4 +1,5 @@
-"""HTTP API for the web app. It only translates between HTTP/JSON and the account, chat and review services."""
+"""HTTP API for the web app. It only translates between HTTP/JSON and the account, chat, review and profile
+services."""
 import logging
 from datetime import datetime
 from typing import Annotated
@@ -17,8 +18,10 @@ from immigration_helper.accounts import (
 )
 from immigration_helper.accounts.passwords import MAX_PASSWORD_LENGTH
 from immigration_helper.accounts.service import SESSION_LIFETIME
+from immigration_helper.api.profiles import profile_routes
 from immigration_helper.api.reviews import review_routes
 from immigration_helper.history import ChatService, ChatTurn, Conversation, ConversationNotFoundError, ConversationSummary
+from immigration_helper.profiles import ProfileService
 from immigration_helper.review import ReviewService
 
 SESSION_COOKIE = "clearpath_session"
@@ -105,7 +108,7 @@ class ConversationResponse(BaseModel):
         ])
 
 
-def create_app(accounts: AccountService, chats: ChatService, reviews: ReviewService,
+def create_app(accounts: AccountService, chats: ChatService, reviews: ReviewService, profiles: ProfileService,
                secure_cookies: bool = False) -> FastAPI:
     """``secure_cookies`` must be True when the site is served over HTTPS (anything beyond localhost)."""
     app = FastAPI(title="ClearPath API")
@@ -176,4 +179,5 @@ def create_app(accounts: AccountService, chats: ChatService, reviews: ReviewServ
             raise HTTPException(status_code=502, detail="The assistant could not answer right now. Please try again.")
 
     app.include_router(review_routes(reviews, current_user))
+    app.include_router(profile_routes(profiles, current_user))
     return app

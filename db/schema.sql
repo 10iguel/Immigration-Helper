@@ -11,6 +11,8 @@
 --     the first design kept the PDF on disk).
 --   * Deleting a user deletes everything they own (ON DELETE CASCADE), so users can remove their data.
 --   * Personal values from uploaded forms (A-Number, SSN, ...) are never stored here; issues point to a location.
+--   * Users can save their own details in user_profile to fill in forms (2026-11-26). Plain values for now, with
+--     fake data only; encryption is planned.
 
 CREATE TABLE uscis_form (
     form_id      TEXT PRIMARY KEY CHECK (form_id ~ '^I-[0-9]{3}[A-Z]?$'),  -- e.g. 'I-485'
@@ -85,3 +87,29 @@ CREATE TABLE form_issue (
     instruction_label TEXT            -- the instruction passage behind the rule, if any
 );
 CREATE INDEX form_issue_by_upload ON form_issue (upload_id);
+
+-- A user's saved details ("My details"), used to fill in blank forms. One row per user; every detail is optional.
+-- PLAIN VALUES FOR NOW: this course project uses fake data only, and encrypting these columns is planned
+-- (README, "My details"). Only the API's storage code reads or writes this table.
+CREATE TABLE user_profile (
+    user_id              BIGINT PRIMARY KEY REFERENCES app_user (user_id) ON DELETE CASCADE,
+    family_name          TEXT,
+    given_name           TEXT,
+    middle_name          TEXT,
+    a_number             TEXT CHECK (a_number ~ '^[0-9]{9}$'),
+    uscis_account_number TEXT CHECK (uscis_account_number ~ '^[0-9]{12}$'),
+    ssn                  TEXT CHECK (ssn ~ '^[0-9]{9}$'),
+    date_of_birth        DATE,
+    city_of_birth        TEXT,
+    state_of_birth       TEXT,
+    country_of_birth     TEXT,
+    country_of_citizenship TEXT,
+    daytime_phone        TEXT CHECK (daytime_phone ~ '^[0-9]{10}$'),
+    mobile_phone         TEXT CHECK (mobile_phone ~ '^[0-9]{10}$'),
+    email                TEXT,
+    street               TEXT,
+    city                 TEXT,
+    state                TEXT CHECK (state ~ '^[A-Z]{2}$'),
+    zip_code             TEXT CHECK (zip_code ~ '^[0-9]{5}$'),
+    updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
+);

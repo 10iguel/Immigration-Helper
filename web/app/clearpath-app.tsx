@@ -5,9 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, ConversationSummary, getMe, listConversations, logOut, UserInfo } from "@/lib/api";
 import { AuthForm } from "./auth-form";
 import { Chat } from "./chat";
+import { ProfilePanel } from "./profile-panel";
 import { ReviewPanel } from "./review-panel";
 import styles from "./clearpath-app.module.css";
-import { Sidebar } from "./sidebar";
+import { Panel, Sidebar } from "./sidebar";
 
 // undefined = still checking the login cookie, null = logged out
 type Session = UserInfo | null | undefined;
@@ -44,7 +45,7 @@ function Workspace({ user, onLoggedOut }: { user: UserInfo; onLoggedOut: () => v
   // highlights the current chat, so saving the first question doesn't reload the chat on screen.
   const [opened, setOpened] = useState<{ key: number; id: number | null }>({ key: 0, id: null });
   const [activeId, setActiveId] = useState<number | null>(null);
-  const [reviewing, setReviewing] = useState(false);
+  const [panel, setPanel] = useState<Panel>("chat");
 
   const refresh = useCallback(() => {
     listConversations()
@@ -60,7 +61,7 @@ function Workspace({ user, onLoggedOut }: { user: UserInfo; onLoggedOut: () => v
   function open(id: number | null) {
     setOpened((current) => ({ key: current.key + 1, id }));
     setActiveId(id);
-    setReviewing(false);
+    setPanel("chat");
   }
 
   function onSaved(id: number) {
@@ -85,13 +86,15 @@ function Workspace({ user, onLoggedOut }: { user: UserInfo; onLoggedOut: () => v
         error={listError}
         onSelect={open}
         onNewChat={() => open(null)}
-        reviewing={reviewing}
-        onCheckForm={() => setReviewing(true)}
+        panel={panel}
+        onOpenPanel={setPanel}
         onLogOut={onLogOut}
       />
-      {reviewing
-        ? <ReviewPanel onSessionExpired={onLoggedOut} />
-        : <Chat key={opened.key} conversationId={opened.id} onSaved={onSaved} onSessionExpired={onLoggedOut} />}
+      {panel === "review" && <ReviewPanel onSessionExpired={onLoggedOut} />}
+      {panel === "profile" && <ProfilePanel onSessionExpired={onLoggedOut} />}
+      {panel === "chat" && (
+        <Chat key={opened.key} conversationId={opened.id} onSaved={onSaved} onSessionExpired={onLoggedOut} />
+      )}
     </div>
   );
 }

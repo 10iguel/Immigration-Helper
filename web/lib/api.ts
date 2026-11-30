@@ -74,6 +74,23 @@ export const listReviews = () => request<ReviewSummary[]>("/api/reviews");
 export const getReview = (id: number) => request<ReviewDetail>(`/api/reviews/${id}`);
 export const deleteReview = (id: number) => request<void>(`/api/reviews/${id}`, { method: "DELETE" });
 
+// "My details": every value is text, or null when it isn't saved. date_of_birth is yyyy-mm-dd.
+export const PROFILE_FIELDS = [
+  "family_name", "given_name", "middle_name", "a_number", "uscis_account_number", "ssn", "date_of_birth",
+  "city_of_birth", "state_of_birth", "country_of_birth", "country_of_citizenship", "daytime_phone", "mobile_phone",
+  "email", "street", "city", "state", "zip_code",
+] as const;
+export type ProfileField = (typeof PROFILE_FIELDS)[number];
+export type ProfileDetails = Record<ProfileField, string | null>;
+
+export const getProfile = () => request<ProfileDetails>("/api/profile");
+export const saveProfile = (details: ProfileDetails) =>
+  request<ProfileDetails>("/api/profile", {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(details),
+  });
+export const deleteProfile = () => request<void>("/api/profile", { method: "DELETE" });
+export const FILLED_I765_URL = "/api/profile/i-765.pdf"; // a download link: the browser sends the login cookie
+
 function post<T>(path: string, body: object): Promise<T> {
   return request<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }

@@ -13,10 +13,12 @@ from immigration_helper.accounts import EmailAddress, EmailTakenError
 from immigration_helper.answering import ReplyKind
 from immigration_helper.history import ConversationNotFoundError, MessageRole
 from immigration_helper.models import FormId
+from immigration_helper.profiles import Profile
 from immigration_helper.review import Issue, Severity
 from immigration_helper.storage import (
     Database,
     PostgresConversationStore,
+    PostgresProfileStore,
     PostgresReviewStore,
     PostgresUserStore,
     sync_forms,
@@ -127,3 +129,21 @@ def test_reviews_keep_issues_count_them_and_belong_to_one_user(database):
     assert not reviews.delete(bo.user_id, saved.review_id)
     assert reviews.delete(ana.user_id, saved.review_id)
     assert [s.review_id for s in reviews.list_for(ana.user_id)] == [clean.review_id]
+
+
+def test_profiles_are_saved_replaced_and_deleted_with_their_user(database):
+    users, profiles = PostgresUserStore(database), PostgresProfileStore(database)
+    ana = users.add_user(EmailAddress("ana@example.com"), "hash")
+    bo = users.add_user(EmailAddress("bo@example.com"), "hash")
+    details = Profile.parse({"family_name": "Testperson", "ssn": "123-45-6789", "date_of_birth": "1990-05-14",
+                             "state": "UT"})  # fake values
+
+    profiles.save(ana.user_id, details)
+    profiles.save(ana.user_id, Profile.parse({**details.as_text(), "family_name": "Renamed"}))
+
+    assert profiles.load(ana.user_id).as_text() == {**details.as_text(), "family_name": "Renamed"}
+    assert profiles.load(bo.user_id) is None
+    assert not profiles.delete(bo.user_id)
+    with database.connect() as connection:
+        connection.execute("DELETE FROM app_user WHERE user_id = %s", (ana.user_id,))
+    assert profiles.load(ana.user_id) is None

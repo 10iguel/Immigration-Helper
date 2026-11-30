@@ -1,5 +1,6 @@
-"""Reads the values someone typed into a fillable USCIS PDF form."""
+"""Reads the values someone typed into a fillable USCIS PDF form, and fills one in."""
 import re
+from collections.abc import Collection, Mapping
 from datetime import datetime
 
 import pymupdf
@@ -37,3 +38,19 @@ def read_filled_form(data: bytes) -> FilledForm:
                                   "on a computer, save it, and upload that file.")
     edition = datetime.strptime(footer.group(2), "%m/%d/%y").date()
     return FilledForm(FormId(footer.group(1)), edition, values)
+
+
+def fill_form(blank: bytes, text: Mapping[str, str], checked: Collection[str] = ()) -> bytes:
+    """A copy of a fillable form with these text values and checked boxes. Field names are as in FilledForm,
+    e.g. "Page2[0].Line7_AlienNumber[0]". The copy is built in memory and nothing is written to disk."""
+    with pymupdf.open(stream=blank, filetype="pdf") as document:
+        for page in document:
+            for widget in page.widgets():
+                name = widget.field_name.removeprefix(_FIELD_PREFIX)
+                if name in text:
+                    widget.field_value = text[name]
+                    widget.update()
+                elif name in checked:
+                    widget.field_value = widget.on_state()
+                    widget.update()
+        return document.tobytes()

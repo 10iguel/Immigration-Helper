@@ -12,12 +12,20 @@ from immigration_helper.answering.assistant import Assistant
 from immigration_helper.api import SESSION_COOKIE, create_app
 from immigration_helper.history import ChatService
 from immigration_helper.models import FormId
+from immigration_helper.profiles import ProfileService
 from immigration_helper.retrieval import EmbeddingUsage
 from immigration_helper.ingestion import InstructionReader, SectionChunker
 from immigration_helper.review import FormReviewer, ReviewService
 from immigration_helper.review import i765_rules as fields
-from tests.fakes import PASSAGE, InMemoryConversationStore, InMemoryReviewStore, InMemoryUserStore, StubAssistant
-from tests.form_factory import CORRECT_TEXT, fill_i765
+from tests.fakes import (
+    PASSAGE,
+    InMemoryConversationStore,
+    InMemoryProfileStore,
+    InMemoryReviewStore,
+    InMemoryUserStore,
+    StubAssistant,
+)
+from tests.form_factory import CORRECT_TEXT, I765_PDF, fill_i765
 from tests.test_answering import RecordingRetriever, ScriptedModel, reply
 
 
@@ -66,7 +74,8 @@ CREDENTIALS = {"email": "ana@example.com", "password": "correct horse battery"}
 def make_client(assistant: StubAssistant | None = None) -> TestClient:
     chats = ChatService(assistant or StubAssistant(), InMemoryConversationStore())
     reviews = ReviewService(review_reviewer(), InMemoryReviewStore())
-    return TestClient(create_app(AccountService(InMemoryUserStore()), chats, reviews))
+    profiles = ProfileService(InMemoryProfileStore(), I765_PDF.read_bytes())
+    return TestClient(create_app(AccountService(InMemoryUserStore()), chats, reviews, profiles))
 
 
 @functools.cache

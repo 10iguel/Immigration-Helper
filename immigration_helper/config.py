@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 FORMS_DIR = Path("data/forms")
+BLANK_I765_PATH = FORMS_DIR / "i-765.pdf"  # filled in with users' saved details
 CHUNKS_PATH = Path("data/index/chunks.jsonl")
 VECTOR_INDEX_DIR = Path("data/index/chroma")
 EVAL_SET_PATH = Path("data/eval/eval_set.json")

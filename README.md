@@ -22,6 +22,7 @@ says "the instructions don't cover this" instead of guessing.
 | Chat history: log in and come back to saved chats                                                                      | Done: PostgreSQL                             |
 | Follow-up questions and small talk: a search agent with tool calling                                                   | Done: see "Search agent"                     |
 | Form review: users upload a filled-out form and get a list of errors or missing information before sending it to USCIS | Done for Form I-765: see "Form review"       |
+| My details: users save their details once and get a blank form filled in with them                                     | Done for Form I-765 (fake data, no encryption yet): see "My details" |
 
 ### Initial ERD
 <!-- Add your ERD image: save it as docs/images/erd.png (or change the path below) -->
@@ -39,6 +40,161 @@ call its search tool, which searches Chroma for the top 8 passages; it answers f
 citations) → reply with sources. PostgreSQL stores
 users, login sessions and chats (and later the uploaded forms).
 
+## How to run ClearPath
+
+ClearPath has three parts that run on your computer: **PostgreSQL** (in Docker) for accounts and saved chats, the
+**Python API** (the search agent and the form checks), and the **Next.js web page**. The OpenAI key stays in the
+Python API; the browser never sees it.
+
+### What you need
+
+| Tool | Version | Check with |
+|---|---|---|
+| Python | 3.11 or newer | `python --version` |
+| Node.js | 20.9 or newer | `node --version` |
+| Docker Desktop | any recent version, **running** | `docker --version` |
+| An OpenAI API key | with a little credit (a question costs about $0.002) | — |
+
+### 1. Set up (once)
+
+Get the code and go into the project folder:
+
+```bash
+git clone https://github.com/10iguel/Immigration-Helper.git
+```
+
+```bash
+cd Immigration-Helper
+```
+
+Create a Python virtual environment and **activate** it. Every Python command below assumes it's active (your prompt
+shows `(.venv)`):
+
+```bash
+python -m venv .venv
+```
+
+| Your terminal | Activate with |
+|---|---|
+| Git Bash (Windows) | `source .venv/Scripts/activate` |
+| PowerShell (Windows) | `.venv\Scripts\Activate.ps1` |
+| macOS / Linux | `source .venv/bin/activate` |
+
+Install the Python and web packages:
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+npm --prefix web install
+```
+
+Set your OpenAI key as an environment variable named `OPENAI_API_KEY`. **Never put the key in a file in the
+project.** Then open a new terminal so it takes effect:
+
+| Your terminal | Command (paste your own key) |
+|---|---|
+| PowerShell (Windows, saved for new terminals) | `setx OPENAI_API_KEY "sk-..."` |
+| macOS / Linux (saved for new terminals) | `echo 'export OPENAI_API_KEY="sk-..."' >> ~/.zshrc` (or `~/.bashrc`) |
+
+Split the official instructions into searchable passages (free, no API calls; writes `data/index/chunks.jsonl`):
+
+```bash
+python -m immigration_helper.ingestion
+```
+
+### 2. Start the app (every time)
+
+Open **Docker Desktop** first, then start the database. The first time, this downloads PostgreSQL 17.5 and creates
+the tables from [`db/schema.sql`](db/schema.sql):
+
+```bash
+docker compose up -d
+```
+
+In **terminal 1** (with the virtual environment active), start the Python API on http://127.0.0.1:8000. Wait for
+`Uvicorn running`. The very first start also builds the search index in `data/index/chroma` (about a minute, and
+about $0.002 of embeddings, once):
+
+```bash
+python -m immigration_helper.api
+```
+
+In **terminal 2**, start the web page:
+
+```bash
+npm --prefix web run dev
+```
+
+Open **http://localhost:3000**, click **"New here? Create an account"**, and sign up with any email and a password
+of 8 characters or more. The account only exists in your local database.
+
+### 3. Try it
+
+- **Ask a question:** *"I'm a US citizen. Can I sponsor my brother?"* The answer shows its sources (form, edition,
+  page, section) and what it cost.
+- **Ask a follow-up in the same chat:** *"What about my mom?"* The agent uses the earlier message.
+- **Small talk:** *"awesome, thanks!"* gets a short reply without a search.
+- **Check a form:** click **"Check a form (I-765)"** and upload a filled-in Form I-765 (the fillable PDF from
+  [uscis.gov/i-765](https://www.uscis.gov/i-765), filled in on a computer). To try it without your own data, make a
+  form filled with **fake** data that has a few planted mistakes:
+
+  ```bash
+  python -c "from tests.form_factory import CORRECT_TEXT, fill_i765; from immigration_helper.review import i765_rules as f; open('fake-i765.pdf', 'wb').write(fill_i765({**CORRECT_TEXT, f.DATE_OF_BIRTH: '1990-05-14', f.A_NUMBER: ''}))"
+  ```
+
+  Uploading `fake-i765.pdf` shows 1 error (the date of birth format) and 1 reminder (the empty A-Number). The file
+  is read once and not kept.
+- **Save your details:** click **"My details"**, type **made-up** details (e.g. A-Number `A-012-345-678`, SSN
+  `123-45-6789`), and save. Then click **"Download Form I-765 with my details"** and upload that file to **Check a
+  form**: the parts your details filled in have no problems.
+
+### 4. Stop
+
+Press **Ctrl+C** in both terminals, then stop the database. Your accounts and chats are kept for next time:
+
+```bash
+docker compose down
+```
+
+To delete **all** local accounts, chats and form checks as well, use `docker compose down -v` instead.
+
+Docker Desktop keeps running in the background after that. To close it:
+
+| Your system | How to quit Docker Desktop |
+|---|---|
+| Windows | Right-click the whale icon in the taskbar's notification area (bottom right; click **^** if it's hidden) → **Quit Docker Desktop** |
+| macOS | Click the whale icon in the menu bar (top right) → **Quit Docker Desktop** |
+
+Next time, open Docker Desktop again before `docker compose up -d`.
+
+### Other ways to run it
+
+| What | Command (virtual environment active) | Cost |
+|---|---|---|
+| Chat in the terminal, no login or database needed | `python -m immigration_helper.answering` | about $0.002 per question |
+| Ask one question | `python -m immigration_helper.answering "Can I travel while my I-485 is pending?"` | same |
+| Run the tests (the PostgreSQL ones are skipped if the database isn't running) | `python -m pytest` | free |
+| Check the evaluation set's labels | `python -m immigration_helper.evaluation validate` | free |
+| Retrieval evaluation | `python -m immigration_helper.evaluation retrieval` | about $0.02 |
+| Answer evaluation: all 88 messages answered and graded | `python -m immigration_helper.evaluation answers` | about $0.75 |
+
+### If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `OpenAIError: Missing credentials` when starting the API | `OPENAI_API_KEY` isn't set in this terminal. Set it (step 1) and open a new terminal. |
+| `connection ... 5432 ... refused` or `OperationalError` when starting the API | The database isn't running: open Docker Desktop, then `docker compose up -d`. |
+| `FileNotFoundError` mentioning `chunks.jsonl` | Run `python -m immigration_helper.ingestion` once (step 1). |
+| The page says "The assistant is not available right now" | The Python API isn't running, or it stopped with an error: check terminal 1. |
+| `address already in use` / port 3000 or 8000 is taken | ClearPath (or another app) is already running. Stop it with Ctrl+C, or close the other app. |
+| `ModuleNotFoundError: No module named 'immigration_helper'` | Run commands from the project folder, with the virtual environment active. |
+| Errors about `answerable`, `storage_path`, `user_profile` or `mobile_phone` after updating the code | Your database was created by an older version. Run the scripts in [`db/migrations/`](db/migrations) in order, e.g. `docker compose exec -T db psql -U clearpath -d clearpath < db/migrations/001_reply_type.sql`, or start fresh with `docker compose down -v`. |
+
+The database password in `docker-compose.yml` is a local development default, and the database only accepts
+connections from your own computer. To use another database, set `CLEARPATH_DATABASE_URL`.
+
 ## Project log
 
 | Date       | What                                                                                                                                                     | Hours |
@@ -53,6 +209,9 @@ users, login sessions and chats (and later the uploaded forms).
 | 11/19/2026 | Built chat history: PostgreSQL in Docker, sign-up and log-in, saved chats with their sources, chat list in the web page                                   |       |
 | 11/19/2026 | Replaced the fixed pipeline with a search agent (tool calling): follow-up questions and small talk; measured on 88 messages                               |       |
 | 11/19/2026 | Built form review for Form I-765: reads the fillable PDF, 11 checks with citations, saves only the problems                                               |       |
+| 11/26/2026 | Built My details: saved details (fake data, no encryption yet) that fill in a blank Form I-765                                                           |       |
+| 11/26/2026 | Form review, second version: 18 more checks from the instructions (Items 2-4, 6-7, 12, 14-15, 17-25, 28-31, Part 3)                                      |       |
+| 11/29/2026 | My details also fills state of birth, citizenship, mobile phone and email                                                                                |       |
 | **Total**  |                                                                                                                                                          | 4     |
 
 ## Problem
@@ -70,6 +229,7 @@ form-specific questions, which leads to costly mistakes.
 2. **Chat history**: users log in, and their conversations are saved so they can come back to them.
 3. **Form review** (Form I-765 so far): users upload their filled-in form and get a list of errors and missing
    information, each with the instruction it comes from, before they send it to USCIS.
+4. **My details**: users save their details once and download a blank Form I-765 already filled in with them.
 
 ## Retrieval design
 
@@ -117,42 +277,21 @@ Retrieval is scored by Recall@1, Recall@5 and MRR (mean reciprocal rank of the f
 The embedding index is stored in `data/index/chroma` and rebuilt only when the chunks or the embedding model
 change, so after the first run only the questions are embedded.
 
-## Planned stack
+## Tech stack
 
-- Python, `pymupdf` for PDF parsing
-- OpenAI for both embeddings (`text-embedding-3-small`, compared against `-large`) and answer generation (`gpt-4.1-mini`)
-- Vector store: Chroma (local)
-- Keyword search: `rank_bm25`
-- The API key is read from the `OPENAI_API_KEY` environment variable
-- Web chat: FastAPI (Python API) + Next.js (page), see "Web chat"
-- PostgreSQL (in Docker) for users, login sessions and chat history, via `psycopg`
-
-## Getting started
-
-```bash
-python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt   # macOS/Linux: .venv/bin/pip
-.venv/Scripts/python -m immigration_helper.ingestion   # chunks data/forms/*instr.pdf -> data/index/chunks.jsonl
-.venv/Scripts/python -m pytest   # the PostgreSQL tests are skipped unless the database is running
-```
+- **Python 3.11**: `pymupdf` reads the PDFs (instructions and filled-in forms)
+- **OpenAI**: `text-embedding-3-small` for search, `gpt-4.1-mini` for the search agent, `gpt-4.1` as the judge in the
+  evaluation. The key is read from the `OPENAI_API_KEY` environment variable.
+- **Chroma** (local vector database) for the embeddings; `rank_bm25` for the keyword-search comparison
+- **PostgreSQL 17** in Docker for accounts, login sessions, chats and form checks, through `psycopg`
+- **FastAPI** for the Python API; **Next.js 16** (React, TypeScript) for the web page
+- **pytest** for the tests
 
 ## Web chat
 
-PostgreSQL plus two servers, started from the project root. The OpenAI key stays in the Python process: the page
-only talks to Next.js, which forwards `/api/*` to the Python API (a rewrite in `web/next.config.ts`).
-
-```bash
-docker compose up -d   # PostgreSQL on 127.0.0.1:5432; creates the tables from db/schema.sql the first time
-```
-
-```bash
-.venv/Scripts/python -m immigration_helper.api   # Python API on http://127.0.0.1:8000
-```
-
-```bash
-npm --prefix web install   # first time only (needs Node.js 20.9 or newer)
-npm --prefix web run dev   # the chat page on http://localhost:3000
-```
+How the web app is built. To run it, see [How to run ClearPath](#how-to-run-clearpath). The OpenAI key stays in the
+Python process: the page only talks to Next.js, which forwards `/api/*` to the Python API (a rewrite in
+`web/next.config.ts`).
 
 - **`immigration_helper/api/`** is the HTTP layer:
 
@@ -164,6 +303,8 @@ npm --prefix web run dev   # the chat page on http://localhost:3000
   | `POST /api/ask` `{"question", "conversation_id"?}` | Answer and save into a chat (a new one when no ID is given) |
   | `POST /api/reviews` (file upload) | Check a filled-in Form I-765; saves only the problems found |
   | `GET /api/reviews`, `GET /api/reviews/{id}`, `DELETE /api/reviews/{id}` | My checks; one check with its problems; delete it |
+  | `GET /api/profile`, `PUT /api/profile`, `DELETE /api/profile` | My saved details; save them; delete them |
+  | `GET /api/profile/i-765.pdf` | A blank Form I-765 filled in with my details (a download, not saved) |
 
   Everything except sign-up and log-in needs the login cookie (401 otherwise). Someone else's chat answers 404, the
   same as a chat that doesn't exist. Questions must be 1 to 1000 characters (422 otherwise). If OpenAI fails, the
@@ -584,7 +725,7 @@ Users upload their filled-in **Form I-765** (the official fillable PDF) and get 
 mailing it, each with the instruction passage it comes from ([`review/`](immigration_helper/review)).
 
 - **Checks run in code, not by AI.** The PDF's form fields are read directly (161 named fields, e.g.
-  `Line19_DOB`), and 11 fixed rules check them. The same form always gets the same result, it costs nothing, and
+  `Line19_DOB`), and 29 fixed rules check them. The same form always gets the same result, it costs nothing, and
   nothing can be invented. An AI that "reviews" a legal form could miss an error or report a fake one, either of
   which could hurt an application.
 
@@ -593,14 +734,29 @@ mailing it, each with the instruction passage it comes from ([`review/`](immigra
   | Form footer | The form's edition matches the loaded instructions (08/21/25) | warning |
   | Part 1, Item 1 | Exactly one reason for applying is selected | error |
   | Part 2, Items 1.a–1.b | Family name and given name are filled in | error |
+  | Part 2, Items 2.a–4.c | Other names used are listed, or "N/A" | warning |
   | Part 2, Items 5.a–5.f | Mailing street, city, state and ZIP are filled in; the ZIP code has 5 digits | error |
+  | Part 2, Items 6–7.e | Item 6 is answered; if "No", the physical address is filled in | error |
   | Part 2, Item 8 | The A-Number has 9 digits, or "N/A" (empty: a reminder to type "N/A") | error / warning |
-  | Part 2, Items 10–11 | Exactly one box for sex and one for marital status | error |
+  | Part 2, Items 10–12 | Exactly one box for sex, marital status, and "filed Form I-765 before?" | error |
+  | Part 2, Items 14.a–15.c | Country of citizenship, city and country of birth are filled in (state or province: "N/A" if none) | error / warning |
   | Part 2, Item 16 | The date of birth is a real mm/dd/yyyy date in the past | error |
+  | Part 2, Items 17–21 | Form I-94 and passport or travel document, or "N/A"; a passport needs its country and a real expiration date | warning / error |
+  | Part 2, Items 22–25 | Date (real, past), place and status of the last arrival, and the current status, are filled in | error |
   | Part 2, Item 27 | The eligibility category is filled in and looks like (c)(9) or (a)(12) | error |
-  | Part 3, Item 3 | The daytime phone number has 10 digits | error |
+  | Part 2, Items 28–31 | Only for the category that needs them: (c)(3)(C) STEM OPT details, (c)(26) receipt number, (c)(8) arrest question, (c)(35)/(c)(36) receipt and arrest question | error |
+  | Part 3, Items 1.a–2 | 1.a or 1.b is selected; with an interpreter, the language and interpreter's name; with a preparer, the preparer's name | error |
+  | Part 3, Items 3–5 | The daytime phone number has 10 digits; mobile phone and email (both "if any") look right when given | error |
   | Part 3, Items 7.a–7.b | Nothing typed in the signature box; the signature date is a real, past date (empty: a reminder to sign by hand) | error / warning |
 
+- **How strict each check is comes from the instructions.** An item every applicant answers is an **error** when
+  empty. An item that may not apply (other names, state of birth, Form I-94, passport) is a **warning**, because
+  the instructions say: "If a question does not apply to you … type or print 'N/A'". Items marked "(if any)"
+  (mobile phone, email, SEVIS number) aren't required, and Items 28–31 are required only for the category they name.
+- **Second version, after testing it myself (2026-11-26).** The first version had 11 checks for key fields. I
+  filled a form with **My details** and checked it: it got 0 errors, but Items 6, 12, 14, 22–25 and Part 3's
+  statement were still empty. I added 18 checks from the instruction text, so the same form now gets 8 errors and
+  5 reminders.
 - **Every check cites its instructions.** Each rule holds a phrase copied from the I-765 instructions (the same
   phrase matching the evaluation set uses), resolved to a citation label when the API starts. If a phrase stops
   matching (e.g. a new edition), startup fails instead of showing a wrong source.
@@ -611,13 +767,45 @@ mailing it, each with the instruction passage it comes from ([`review/`](immigra
 - **What it rejects, with a clear message:** files that aren't PDFs, PDFs without fillable fields (scans or
   printed forms), other forms (only I-765 is supported so far), and files over 5 MB.
 - **Tested with fake filled forms.** `tests/form_factory.py` fills the real I-765 PDF with made-up data. A correct
-  form gets **no issues**, and each of **17 planted mistakes** (two reasons checked, a 4-digit ZIP, an A-Number with
+  form gets **no issues**, and each of **35 planted mistakes** (two reasons checked, no answer to Item 6, a
+  passport without its country, (c)(26) without its receipt number, an interpreter without the language, a 4-digit ZIP, an A-Number with
   a letter, 1990-05-14 instead of 05/14/1990, a date in the future, a typed signature, …) is found **at exactly its
   location and nowhere else**, with none of the planted values in the stored message. In the browser, a form with
   4 planted mistakes showed exactly 2 errors and 2 warnings, and the database held only those 4 messages.
-- **Limits of v1:** it checks the format and completeness of key fields, not eligibility (e.g. whether a (c)(9)
-  applicant really has a pending I-485), the conditional items for specific categories (Items 28–31), or the
-  evidence to attach. A clean result doesn't mean USCIS will accept the form, and the page says so.
+- **Limits:** it checks that items are answered and in the right format, not whether the answers are true or
+  eligible (e.g. whether a (c)(9) applicant really has a pending I-485), whether the category is one from the list,
+  Parts 4–6 beyond the interpreter's name, or the evidence to attach. A clean result doesn't mean USCIS will accept the form, and the page says so.
+
+## My details (saved details that fill in forms)
+
+Users save their details once (name, A-Number, USCIS Online Account Number, Social Security number, date and place
+of birth, country of citizenship, U.S. mailing address, phone numbers and email) and download a blank **Form I-765 with them already filled in**. They finish
+the other items, then check the form with **Check a form** ([`profiles/`](immigration_helper/profiles)).
+
+- **Checked when saved.** Each number has its own type (`ANumber`, `SocialSecurityNumber`, `PhoneNumber`, `ZipCode`,
+  `UsState`, ...). Typed formats are cleaned up (`A-012-345-678` → `012345678`, `(801) 555-0100` → `8015550100`),
+  and wrong ones are refused with a message that names the detail, never the value (e.g. "The Social Security
+  number should be 9 digits."). The database checks the same formats again (`CHECK` constraints).
+- **Filling the form.** `fill_form` writes the details into the official fillable PDF in memory; the filled PDF goes
+  straight to the browser as a download and is never saved. A form filled this way passes the review's checks for
+  name, address, A-Number, citizenship, place and date of birth, phone and email. What's left changes with each
+  application (reason for applying, sex, marital status, Items 6 and 12, the last arrival, the eligibility
+  category, Part 3's statement and the signature), so the user fills it in and **Check a form** lists it.
+- **One row per user** in `user_profile` ([`db/migrations/003_user_profile.sql`](db/migrations/003_user_profile.sql);
+  [`004_more_profile_details.sql`](db/migrations/004_more_profile_details.sql) added state of birth, citizenship,
+  mobile phone and email).
+  Every detail is optional, users can delete their details, and deleting the account deletes them too.
+- **Security in this version, and what's planned.** This is a course project, so **only fake details are used**
+  and the page says so. The details are stored as plain values. Already in place: they're only reachable when
+  logged in and only by their owner, responses carry `Cache-Control: no-store`, and the values never appear in
+  error messages, logs or `repr()`. Planned before real users: encrypt the details in the API with AES-256-GCM and a
+  key kept outside the database (only `storage/profiles.py` changes), show only the last 4 digits, ask for the
+  password again before filling a form, and stop FastAPI's built-in validation errors from repeating the input.
+- **Tested** with fake details: format clean-up and every rejection, an unknown detail, filling the real I-765 PDF
+  and reading it back, the API (save, show, download, delete, login required, one user can't see another's), and
+  the PostgreSQL store (save, replace, delete with the account). In the browser: a wrong SSN showed its message,
+  the saved details came back cleaned up, and the downloaded form, uploaded to **Check a form**, had no problems in
+  the filled parts.
 
 ## Repository layout
 
@@ -633,8 +821,9 @@ immigration_helper/
   api/          FastAPI app for the web chat: login and chat endpoints
   accounts/     sign-up, log-in, sessions, password hashing
   history/      saved conversations: ChatService and its data types
-  storage/      all PostgreSQL access (users, sessions, conversations, forms, reviews)
-  review/       form review: reading fillable PDFs, the I-765 checks, the review service
+  storage/      all PostgreSQL access (users, sessions, conversations, forms, reviews, profiles)
+  review/       form review: reading and filling fillable PDFs, the I-765 checks, the review service
+  profiles/     My details: the saved details, their types, filling Form I-765 with them
 results/        saved evaluation runs (JSON) and hand-grading sheets (CSV)
 tests/
 web/            Next.js app: login, chat list and chat (app/), API client (lib/api.ts)
@@ -663,5 +852,7 @@ data/
 - [ ] Reranking (optional)
 - [x] Chat history with login (PostgreSQL)
 - [x] Search agent with tool calling: follow-up questions and small talk
-- [x] Form review for uploaded forms (Form I-765: 11 checks, 17 planted mistakes all found)
+- [x] Form review for uploaded forms (Form I-765: 29 checks, 35 planted mistakes all found)
+- [x] My details: saved details that fill in a blank Form I-765 (fake data only)
+- [ ] Encrypt the saved details (AES-256-GCM, key outside the database)
 - [ ] Cost measurements, screenshots, report and slides
