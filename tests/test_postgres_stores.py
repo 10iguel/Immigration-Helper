@@ -126,6 +126,11 @@ def test_reviews_keep_issues_count_them_and_belong_to_one_user(database):
         ("fixed.pdf", 0, 0), ("i765.pdf", 1, 1)]
     assert reviews.load(ana.user_id, saved.review_id).issues == tuple(issues)
     assert reviews.load(bo.user_id, saved.review_id) is None
+    assert reviews.replace(bo.user_id, saved.review_id, FormId("I-765"), "x.pdf", []) is None
+    rechecked = reviews.replace(ana.user_id, saved.review_id, FormId("I-765"), "i765-fixed.pdf", issues[1:])
+    assert (rechecked.review_id, rechecked.filename, rechecked.errors, rechecked.warnings) == (
+        saved.review_id, "i765-fixed.pdf", 0, 1)
+    assert reviews.load(ana.user_id, saved.review_id).issues == tuple(issues[1:])
     assert not reviews.delete(bo.user_id, saved.review_id)
     assert reviews.delete(ana.user_id, saved.review_id)
     assert [s.review_id for s in reviews.list_for(ana.user_id)] == [clean.review_id]
@@ -136,7 +141,12 @@ def test_profiles_are_saved_replaced_and_deleted_with_their_user(database):
     ana = users.add_user(EmailAddress("ana@example.com"), "hash")
     bo = users.add_user(EmailAddress("bo@example.com"), "hash")
     details = Profile.parse({"family_name": "Testperson", "ssn": "123-45-6789", "date_of_birth": "1990-05-14",
-                             "state": "UT"})  # fake values
+                             "state": "UT", "sex": "female", "marital_status": "single", "i94_number": "123456789A1",
+                             "passport_expiration": "2030-01-31", "last_arrival_state": "FL",
+                             "eligibility_category": "(c)(9)", "filing_for": "spouse",
+                             "petitioner_status": "us_citizen", "form_reader": "interpreter",
+                             "interpreter_zip_code": "84057", "preparer_phone": "8015550122",
+                             "mailing_is_physical": "no", "physical_zip_code": "84058"})  # fake values
 
     profiles.save(ana.user_id, details)
     profiles.save(ana.user_id, Profile.parse({**details.as_text(), "family_name": "Renamed"}))

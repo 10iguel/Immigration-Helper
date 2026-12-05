@@ -1,0 +1,10 @@
+chromadb==1.5.9
+fastapi==0.165.0
+httpx==0.28.1
+openai==3.46.0
+psycopg[binary]==3.3.9
+pymupdf==2.1
+pytest==9.2.0
+python-multipart==0.0.34
+rank-bm25==0.2.2
+uvicorn==0.54.0

@@ -1,5 +1,6 @@
 """A filled-in USCIS form, read from its fillable PDF fields, and the problems found in it."""
-from collections.abc import Mapping
+import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
@@ -7,6 +8,7 @@ from enum import Enum
 from immigration_helper.models import FormId
 
 UNCHECKED = "Off"  # the value PDF checkboxes have when they're not selected
+_COPY_LABEL = re.compile(r"read only|pre-?populate", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -47,3 +49,45 @@ def parse_form_date(text: str) -> date | None:
         return datetime.strptime(text, "%m/%d/%Y").date()
     except ValueError:
         return None
+
+
+@dataclass(frozen=True)
+class FormField:
+    """A fillable field of an official form as USCIS made it: its name (as in FilledForm), the description it gives
+    screen readers (e.g. "Part 2. ... 8. Enter Alien Registration Number"), its page, and whether it's text."""
+    name: str
+    label: str
+    page: int
+    is_text: bool
+
+    @property
+    def is_copy(self) -> bool:
+        """A read-only copy of a field typed elsewhere, e.g. the A-Number repeated at the top of every page."""
+        return _COPY_LABEL.search(self.label) is not None
+
+    @property
+    def short_name(self) -> str:
+        """The name without its page and index, e.g. "Pt1Line4_AlienNumber"; a copy has its original's short name."""
+        return self.name.rsplit(".", 1)[-1].rsplit("[", 1)[0]
+
+
+@dataclass(frozen=True)
+class OfficialForm:
+    """A blank fillable form downloaded from uscis.gov."""
+    form: FormId
+    edition: date
+    fields: tuple[FormField, ...] = field(repr=False)
+
+    @property
+    def field_names(self) -> frozenset[str]:
+        return frozenset(form_field.name for form_field in self.fields)
+
+
+Finding = tuple[Severity, str]
+
+
+@dataclass(frozen=True)
+class Rule:
+    location: str
+    instruction_phrase: str | None  # copied from the instructions; resolved to a citation when the reviewer starts
+    check: Callable[[FilledForm], list[Finding]]

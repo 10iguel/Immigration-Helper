@@ -90,7 +90,10 @@ function Workspace({ user, onLoggedOut }: { user: UserInfo; onLoggedOut: () => v
         onOpenPanel={setPanel}
         onLogOut={onLogOut}
       />
-      {panel === "review" && <ReviewPanel onSessionExpired={onLoggedOut} />}
+      {/* Kept open while another panel is shown, so a form being fixed and its chat aren't lost. */}
+      <div className={styles.panel} hidden={panel !== "review"}>
+        <ReviewPanel onChatSaved={onSaved} onSessionExpired={onLoggedOut} />
+      </div>
       {panel === "profile" && <ProfilePanel onSessionExpired={onLoggedOut} />}
       {panel === "chat" && (
         <Chat key={opened.key} conversationId={opened.id} onSaved={onSaved} onSessionExpired={onLoggedOut} />

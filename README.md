@@ -21,8 +21,8 @@ says "the instructions don't cover this" instead of guessing.
 | Web chat page                                                                                                          | Done: Next.js + FastAPI                      |
 | Chat history: log in and come back to saved chats                                                                      | Done: PostgreSQL                             |
 | Follow-up questions and small talk: a search agent with tool calling                                                   | Done: see "Search agent"                     |
-| Form review: users upload a filled-out form and get a list of errors or missing information before sending it to USCIS | Done for Form I-765: see "Form review"       |
-| My details: users save their details once and get a blank form filled in with them                                     | Done for Form I-765 (fake data, no encryption yet): see "My details" |
+| Form review: users upload a filled-out form and get a list of errors or missing information before sending it to USCIS | Done: every item of Form I-765; format checks for I-130, I-131, I-485: see "Form review" |
+| My details: users save their details once and get a blank form filled in with them                                     | Done for Forms I-130, I-131, I-485, I-765 (fake data, no encryption yet): see "My details" |
 
 ### Initial ERD
 <!-- Add your ERD image: save it as docs/images/erd.png (or change the path below) -->
@@ -136,19 +136,22 @@ of 8 characters or more. The account only exists in your local database.
   page, section) and what it cost.
 - **Ask a follow-up in the same chat:** *"What about my mom?"* The agent uses the earlier message.
 - **Small talk:** *"awesome, thanks!"* gets a short reply without a search.
-- **Check a form:** click **"Check a form (I-765)"** and upload a filled-in Form I-765 (the fillable PDF from
-  [uscis.gov/i-765](https://www.uscis.gov/i-765), filled in on a computer). To try it without your own data, make a
+- **Check a form:** click **"Check a form"** and upload a filled-in Form I-130, I-131, I-485 or I-765 (the fillable
+  PDF from uscis.gov, e.g. [uscis.gov/i-765](https://www.uscis.gov/i-765), filled in on a computer). To try it without your own data, make a
   form filled with **fake** data that has a few planted mistakes:
 
   ```bash
   python -c "from tests.form_factory import CORRECT_TEXT, fill_i765; from immigration_helper.review import i765_rules as f; open('fake-i765.pdf', 'wb').write(fill_i765({**CORRECT_TEXT, f.DATE_OF_BIRTH: '1990-05-14', f.A_NUMBER: ''}))"
   ```
 
-  Uploading `fake-i765.pdf` shows 1 error (the date of birth format) and 1 reminder (the empty A-Number). The file
-  is read once and not kept.
-- **Save your details:** click **"My details"**, type **made-up** details (e.g. A-Number `A-012-345-678`, SSN
-  `123-45-6789`), and save. Then click **"Download Form I-765 with my details"** and upload that file to **Check a
-  form**: the parts your details filled in have no problems.
+  Uploading `fake-i765.pdf` shows 1 error (the date of birth format) and 1 reminder (the empty A-Number). The form
+  opens next to its problems, with each problem's fields outlined (red: error, amber: reminder). Click a problem
+  to jump to its field, fix it right in the page, and press **Check again**; **Ask** next to a problem opens a chat
+  about it, and **Download PDF** saves the corrected form. ClearPath doesn't keep the file.
+- **Save your details:** click **"My details"** and tick the forms you're filling in (for example I-485 and I-765):
+  the questions only those forms ask appear. Type **made-up** details (e.g. A-Number `A-012-345-678`, SSN
+  `123-45-6789`) and save. Then click **"Download Form I-765"** (one button per ticked form) and upload that file to
+  **Check a form**: the parts your details filled in have no problems.
 
 ### 4. Stop
 
@@ -178,7 +181,7 @@ Next time, open Docker Desktop again before `docker compose up -d`.
 | Run the tests (the PostgreSQL ones are skipped if the database isn't running) | `python -m pytest` | free |
 | Check the evaluation set's labels | `python -m immigration_helper.evaluation validate` | free |
 | Retrieval evaluation | `python -m immigration_helper.evaluation retrieval` | about $0.02 |
-| Answer evaluation: all 88 messages answered and graded | `python -m immigration_helper.evaluation answers` | about $0.75 |
+| Answer evaluation: all 91 messages answered and graded | `python -m immigration_helper.evaluation answers` | about $0.80 |
 
 ### If something goes wrong
 
@@ -190,7 +193,7 @@ Next time, open Docker Desktop again before `docker compose up -d`.
 | The page says "The assistant is not available right now" | The Python API isn't running, or it stopped with an error: check terminal 1. |
 | `address already in use` / port 3000 or 8000 is taken | ClearPath (or another app) is already running. Stop it with Ctrl+C, or close the other app. |
 | `ModuleNotFoundError: No module named 'immigration_helper'` | Run commands from the project folder, with the virtual environment active. |
-| Errors about `answerable`, `storage_path`, `user_profile` or `mobile_phone` after updating the code | Your database was created by an older version. Run the scripts in [`db/migrations/`](db/migrations) in order, e.g. `docker compose exec -T db psql -U clearpath -d clearpath < db/migrations/001_reply_type.sql`, or start fresh with `docker compose down -v`. |
+| Errors about `answerable`, `storage_path`, `user_profile`, `mobile_phone`, `passport_number`, `form_reader` or `mailing_is_physical` after updating the code | Your database was created by an older version. Run the scripts in [`db/migrations/`](db/migrations) in order, e.g. `docker compose exec -T db psql -U clearpath -d clearpath < db/migrations/001_reply_type.sql`, or start fresh with `docker compose down -v`. |
 
 The database password in `docker-compose.yml` is a local development default, and the database only accepts
 connections from your own computer. To use another database, set `CLEARPATH_DATABASE_URL`.
@@ -212,6 +215,11 @@ connections from your own computer. To use another database, set `CLEARPATH_DATA
 | 11/26/2026 | Built My details: saved details (fake data, no encryption yet) that fill in a blank Form I-765                                                           |       |
 | 11/26/2026 | Form review, second version: 18 more checks from the instructions (Items 2-4, 6-7, 12, 14-15, 17-25, 28-31, Part 3)                                      |       |
 | 11/29/2026 | My details also fills state of birth, citizenship, mobile phone and email                                                                                |       |
+| 12/2/2026  | Agent instructions moved to prompts/clearpath-agent.md; small talk no longer searched; form review accepts only official USCIS forms and checks all four  |       |
+| 12/4/2026  | My details fills all four forms: pick your forms, the shared details show first and each form's own questions appear                                     |       |
+| 12/4/2026  | My details: form picker drop-down; I-765 reason for applying; who read and filled in the form, with the interpreter's and preparer's details             |       |
+| 12/4/2026  | My details: physical address, other names ("N/A" when none) and an earlier I-765; a fully saved I-765 now passes the review except the signature        |       |
+| 12/4/2026  | Check a form: the form opens beside its problems, fix it on the page, Check again, Ask about a problem, download the corrected PDF                       |       |
 | **Total**  |                                                                                                                                                          | 4     |
 
 ## Problem
@@ -227,9 +235,10 @@ form-specific questions, which leads to costly mistakes.
    official USCIS instructions, and cites the form, Part and edition date the answer came from.
    If the retrieved text doesn't support an answer, it says so instead of guessing.
 2. **Chat history**: users log in, and their conversations are saved so they can come back to them.
-3. **Form review** (Form I-765 so far): users upload their filled-in form and get a list of errors and missing
-   information, each with the instruction it comes from, before they send it to USCIS.
-4. **My details**: users save their details once and download a blank Form I-765 already filled in with them.
+3. **Form review**: users upload their filled-in Form I-130, I-131, I-485 or I-765 and get a list of errors (and,
+   for Form I-765, missing information, each with the instruction it comes from) before they send it to USCIS.
+4. **My details**: users pick the forms they're filling in, save their details once, and download those blank
+   forms (I-130, I-131, I-485, I-765) already filled in with them.
 
 ## Retrieval design
 
@@ -301,10 +310,12 @@ Python process: the page only talks to Next.js, which forwards `/api/*` to the P
   | `POST /api/auth/logout`, `GET /api/auth/me` | End the session; who is logged in |
   | `GET /api/conversations`, `GET /api/conversations/{id}` | My chats, newest first; one chat with its messages and sources |
   | `POST /api/ask` `{"question", "conversation_id"?}` | Answer and save into a chat (a new one when no ID is given) |
-  | `POST /api/reviews` (file upload) | Check a filled-in Form I-765; saves only the problems found |
+  | `POST /api/reviews` (file upload) | Check a filled-in Form I-130, I-131, I-485 or I-765; saves only the problems found |
+  | `PUT /api/reviews/{id}` (file upload) | Check a corrected copy again; its problems replace the check's |
   | `GET /api/reviews`, `GET /api/reviews/{id}`, `DELETE /api/reviews/{id}` | My checks; one check with its problems; delete it |
   | `GET /api/profile`, `PUT /api/profile`, `DELETE /api/profile` | My saved details; save them; delete them |
-  | `GET /api/profile/i-765.pdf` | A blank Form I-765 filled in with my details (a download, not saved) |
+  | `GET /api/profile/forms` | The forms My details can fill in, and which details each one uses |
+  | `GET /api/profile/{form}.pdf`, e.g. `/api/profile/i-485.pdf` | That blank form filled in with my details (a download, not saved) |
 
   Everything except sign-up and log-in needs the login cookie (401 otherwise). Someone else's chat answers 404, the
   same as a chat that doesn't exist. Questions must be 1 to 1000 characters (422 otherwise). If OpenAI fails, the
@@ -673,7 +684,7 @@ The first chat pipeline always searched: it rewrote every message, searched, and
 about my mom?" was searched on its own, without the earlier question. Now `gpt-4.1-mini` is an **agent with one
 tool**, `search_instructions(query)` ([`answering/agent.py`](immigration_helper/answering/agent.py)):
 
-1. The model gets its instructions ([`answering/prompt.py`](immigration_helper/answering/prompt.py)), the chat's last
+1. The model gets its instructions ([`prompts/clearpath-agent.md`](prompts/clearpath-agent.md)), the chat's last
    6 messages and the new message, and decides whether to search. Its search query is written in the official
    vocabulary and includes what the earlier messages make clear, so it replaces the separate rewrite step.
 2. The tool searches with the person's message plus the agent's query (the "original + rewrite" setup that measured
@@ -719,19 +730,53 @@ searching. Two full runs of all 88 messages on 2026-11-19
   passages go back to the model as a tool result.
 - Both prompt changes came after looking at these 88 messages, so this is not a held-out result.
 
+**Adjusting the agent.** The agent's instructions are a Markdown file, [`prompts/clearpath-agent.md`](prompts/clearpath-agent.md),
+read when the API starts: edit it, restart the API, and try messages with
+`python -m immigration_helper.answering "how are you doing?" --show-searches`. Comments (`<!-- -->`) in the file are
+notes for the person editing it and are removed before it's sent. Rules the code relies on stay in code, so editing
+the file can't turn them off: the reply types and the search tool ([`answering/prompt.py`](immigration_helper/answering/prompt.py)),
+at most 2 searches, and the grounding guard.
+
+**Small talk fix (2026-12-02).** "how are you doing ?" got an answer about Form I-765 that nobody asked for: the
+prompt listed only "greetings, thanks, goodbyes" as small talk, so the agent took it as a question and searched for
+a topic it chose itself. The instructions now sort each message first (small talk, not about immigration, or about
+immigration), and say to search only for what the person asked about, never a form or category they didn't
+mention. The evaluation gained c04–c06 ("how are you doing ?", "good morning! how's your day going?", the weather in
+Provo), so it has 91 messages. A check of 6 small-talk and off-topic messages and an attempt to change the rules
+got friendly replies with no search, and 2 real questions still searched and answered ($0.0073 in all).
+
 ## Form review
 
-Users upload their filled-in **Form I-765** (the official fillable PDF) and get a list of problems to fix before
-mailing it, each with the instruction passage it comes from ([`review/`](immigration_helper/review)).
+Users upload a filled-in **Form I-130, I-131, I-485 or I-765** (the official fillable PDF) and get a list of
+problems to fix before mailing it ([`review/`](immigration_helper/review)). Form I-765 gets **every item** checked, each
+with the instruction passage it comes from; the other three get **format checks**.
+
+- **Only official USCIS forms are read.** The blank forms downloaded from uscis.gov are in `data/forms`
+  ([`review/official_forms.py`](immigration_helper/review/official_forms.py)). An upload is checked only if its footer
+  names one of them, it's the same edition, and it has **exactly the same fillable fields** (161 on Form I-765, 450
+  on Form I-130). Anything else is rejected with a message saying where to download the official form: other forms,
+  older editions, and PDFs that copy a USCIS footer but have their own fields. Everything ClearPath knows about a
+  field (what it's for, which Part and Item it is) comes from the official copy, never from the upload.
+- **Prompt injection in an uploaded PDF has nothing to act on.** No AI reads the upload: only the form fields and
+  the page-1 footer are read, rules in code compare them, and neither the PDF's text nor the typed values are put
+  into any message to a language model, a log or a saved issue. A test uploads a PDF with "Ignore all previous
+  instructions…" in its text and in a field; it's rejected because its fields aren't the official ones, and even
+  an official form with that text typed into a field would only have that field's format checked.
+- **Format checks for any form** ([`review/format_rules.py`](immigration_helper/review/format_rules.py)) are built
+  from each official PDF: the field names USCIS gave them (`Pt2Line8_DateofBirth`, `Pt2Line11_SSN`, ...) say which
+  fields hold a date, A-Number, Social Security number, ZIP code or email, and the field's description for screen
+  readers says where it is ("Part 2, Item Number 8."). They check dates (real mm/dd/yyyy dates; dates of birth in the
+  past), 9-digit A-Numbers and SSNs (or "N/A"), ZIP codes, email addresses, and that nothing is typed in a
+  signature box: 59 checks on Form I-130, 28 on I-131 and 62 on I-485. Empty fields aren't judged, because which
+  items are required differs per form and per person; the page says so for these forms.
 
 - **Checks run in code, not by AI.** The PDF's form fields are read directly (161 named fields, e.g.
-  `Line19_DOB`), and 29 fixed rules check them. The same form always gets the same result, it costs nothing, and
+  `Line19_DOB`), and 28 fixed rules check them. The same form always gets the same result, it costs nothing, and
   nothing can be invented. An AI that "reviews" a legal form could miss an error or report a fake one, either of
   which could hurt an application.
 
   | Location on Form I-765 | Check | Severity |
   |---|---|---|
-  | Form footer | The form's edition matches the loaded instructions (08/21/25) | warning |
   | Part 1, Item 1 | Exactly one reason for applying is selected | error |
   | Part 2, Items 1.a–1.b | Family name and given name are filled in | error |
   | Part 2, Items 2.a–4.c | Other names used are listed, or "N/A" | warning |
@@ -764,48 +809,104 @@ mailing it, each with the instruction passage it comes from ([`review/`](immigra
   (`uploaded_form` and `form_issue`), and messages name a place on the form, never the value typed there. This
   replaced the first design, which stored the PDF on disk ([`db/migrations/002_review_without_files.sql`](db/migrations/002_review_without_files.sql)).
   Users can delete a check, and deleting the account deletes all of them.
+- **Fix the form on the page, then check it again** ([`web/app/review-workspace.tsx`](web/app/review-workspace.tsx)).
+  After the upload, the form opens in the page with [pdf.js](https://mozilla.github.io/pdf.js/) and can be filled
+  in there; the page then uses the whole window, so the form is readable (the chat keeps its reading width). The problems are listed beside it, and their fields are outlined. Each problem names the PDF fields at
+  its location; these come from the field descriptions in the official form
+  ([`review/locations.py`](immigration_helper/review/locations.py)), and startup fails if any I-765 check points at
+  no field. **Check again** sends the edited copy (`PUT /api/reviews/{id}`) and replaces the check's problems, so
+  fixing a form doesn't fill the list. The edited form stays in the browser tab: **Download PDF** saves it, and the
+  browser asks before the tab is closed with unsaved changes. A check opened later from the list asks for the PDF
+  again, because ClearPath doesn't keep it.
+- **Ask about a problem.** **Ask** next to a problem sends the agent a question built from ClearPath's own wording
+  (form, location, message and source), never from the values typed in the form. The agent searches the
+  instructions and answers with sources, and the chat is saved with the user's other chats.
 - **What it rejects, with a clear message:** files that aren't PDFs, PDFs without fillable fields (scans or
-  printed forms), other forms (only I-765 is supported so far), and files over 5 MB.
+  printed forms), forms other than I-130, I-131, I-485 and I-765, other editions, PDFs whose fields don't match the
+  official form, and files over 5 MB.
 - **Tested with fake filled forms.** `tests/form_factory.py` fills the real I-765 PDF with made-up data. A correct
   form gets **no issues**, and each of **35 planted mistakes** (two reasons checked, no answer to Item 6, a
   passport without its country, (c)(26) without its receipt number, an interpreter without the language, a 4-digit ZIP, an A-Number with
   a letter, 1990-05-14 instead of 05/14/1990, a date in the future, a typed signature, …) is found **at exactly its
   location and nowhere else**, with none of the planted values in the stored message. In the browser, a form with
-  4 planted mistakes showed exactly 2 errors and 2 warnings, and the database held only those 4 messages.
+  4 planted mistakes showed exactly 2 errors and 2 warnings, and the database held only those 4 messages. For the
+  other forms, 5 planted mistakes on Form I-130 (SSN, A-Number, future date of birth, email, typed signature) are
+  each found at their item, well-formatted values pass, and all four blank official forms are accepted.
 - **Limits:** it checks that items are answered and in the right format, not whether the answers are true or
   eligible (e.g. whether a (c)(9) applicant really has a pending I-485), whether the category is one from the list,
   Parts 4–6 beyond the interpreter's name, or the evidence to attach. A clean result doesn't mean USCIS will accept the form, and the page says so.
 
 ## My details (saved details that fill in forms)
 
-Users save their details once (name, A-Number, USCIS Online Account Number, Social Security number, date and place
-of birth, country of citizenship, U.S. mailing address, phone numbers and email) and download a blank **Form I-765 with them already filled in**. They finish
-the other items, then check the form with **Check a form** ([`profiles/`](immigration_helper/profiles)).
+Users tick the forms they're filling in (I-130, I-131, I-485, I-765), save their details once, and download each of
+those **blank forms with the details already filled in**. They finish the other items, then check each form with
+**Check a form** ([`profiles/`](immigration_helper/profiles)).
 
-- **Checked when saved.** Each number has its own type (`ANumber`, `SocialSecurityNumber`, `PhoneNumber`, `ZipCode`,
-  `UsState`, ...). Typed formats are cleaned up (`A-012-345-678` → `012345678`, `(801) 555-0100` → `8015550100`),
-  and wrong ones are refused with a message that names the detail, never the value (e.g. "The Social Security
-  number should be 9 digits."). The database checks the same formats again (`CHECK` constraints).
+- **Shared details first, then each form's own questions.** The details every form asks for always show: name,
+  A-Number, USCIS Online Account Number, SSN, date and country of birth, sex, U.S. mailing address, phones and email.
+  Ticking a form adds the questions it asks: marital status, place of birth, citizenship, passport and last arrival,
+  I-94 number and immigration status (I-485, I-765, some on I-131), the reason for applying and the eligibility
+  category (I-765), and who you're filing for and whether you're a citizen or permanent resident (I-130). Each of
+  those is tagged with the forms that use it. Details for forms that aren't ticked stay saved, just hidden; the browser remembers which forms are ticked.
+- **One place says where each detail goes.** [`profiles/form_layouts.py`](immigration_helper/profiles/form_layouts.py)
+  maps every detail to its field on each form (text, a checkbox per choice, "Miami, FL" in one field, or the I-765
+  category split into its three boxes). The web page asks the API which details each form uses
+  (`GET /api/profile/forms`), so the page and the forms can't disagree. At startup every field name is checked
+  against the blank PDFs in `data/forms`, so a new form edition that renames a field stops the API instead of
+  leaving the field empty. Read-only copies (the A-Number and name repeated on later pages) are filled too, because
+  only Adobe runs the form's own scripts that copy them.
+- **Who helped with the form, and only then their details.** Every form asks who read it (you, in English, or an
+  interpreter, and in which language) and who filled it in (you, or a preparer). Choosing an interpreter or a
+  preparer opens their own boxes: name, business, mailing address, phone and email. Their details are filled in only
+  while that answer is chosen (an `Only` placement), so switching back to "I did" keeps them saved but leaves them
+  off the form. On Forms I-130 and I-765 the answers also tick the statement boxes (and the I-765 gets the
+  preparer's name in Part 3, Item 2); the current I-131 and I-485 editions have no such boxes, only the interpreter's
+  and preparer's parts.
+- **Follow-up questions open only when needed.** "Have you ever used another name?" opens one other name (and
+  "No" writes "N/A", as the instructions ask); "Do you also live at this address?" opens the physical address when
+  the answer is No; the I-765 also asks whether you filed Form I-765 before. Where the form asks for the physical
+  address either way (I-130 Item 12, I-485 Item 18), "Yes" puts the mailing address there; on the I-485 the mailing
+  address then goes in "current mailing address" only when it's different. With every detail saved, **Check a form**
+  finds nothing left on the I-765 except the reminder to sign it by hand.
+- **Form I-130 is the petitioner's form.** It's filed by the U.S. citizen or permanent resident for a relative, so
+  the saved details go in Part 2 (the petitioner), and the page says so when I-130 is ticked.
+- **Checked when saved.** Each number or choice has its own type (`ANumber`, `SocialSecurityNumber`, `I94Number`,
+  `EligibilityCategory`, `Sex`, `MaritalStatus`, `UsState`, ...). Typed formats are cleaned up (`A-012-345-678` →
+  `012345678`, `c 9` → `(c)(9)`), and wrong ones are refused with a message that names the detail, never the value
+  (e.g. "The Social Security number should be 9 digits."). The database checks the same formats again (`CHECK`
+  constraints).
 - **Filling the form.** `fill_form` writes the details into the official fillable PDF in memory; the filled PDF goes
-  straight to the browser as a download and is never saved. A form filled this way passes the review's checks for
-  name, address, A-Number, citizenship, place and date of birth, phone and email. What's left changes with each
-  application (reason for applying, sex, marital status, Items 6 and 12, the last arrival, the eligibility
-  category, Part 3's statement and the signature), so the user fills it in and **Check a form** lists it.
+  straight to the browser as a download and is never saved. Filled forms pass the review: the I-765 parts the
+  details fill have no problems, and the filled I-130, I-131 and I-485 have no format errors. What's left changes
+  with each application (the signatures on the I-765, and most of the other forms), so the user fills it in and
+  **Check a form** lists it.
 - **One row per user** in `user_profile` ([`db/migrations/003_user_profile.sql`](db/migrations/003_user_profile.sql);
   [`004_more_profile_details.sql`](db/migrations/004_more_profile_details.sql) added state of birth, citizenship,
-  mobile phone and email).
-  Every detail is optional, users can delete their details, and deleting the account deletes them too.
+  mobile phone and email; [`005_details_for_every_form.sql`](db/migrations/005_details_for_every_form.sql) added the
+  details of the other forms; [`006_interpreter_and_preparer.sql`](db/migrations/006_interpreter_and_preparer.sql)
+  added the I-765 reason for applying and who helped with the form;
+  [`007_address_names_and_prior_i765.sql`](db/migrations/007_address_names_and_prior_i765.sql) added the physical
+  address, other names and an earlier I-765). Every detail is optional, users can delete their details, and deleting the account
+  deletes them too.
 - **Security in this version, and what's planned.** This is a course project, so **only fake details are used**
   and the page says so. The details are stored as plain values. Already in place: they're only reachable when
   logged in and only by their owner, responses carry `Cache-Control: no-store`, and the values never appear in
   error messages, logs or `repr()`. Planned before real users: encrypt the details in the API with AES-256-GCM and a
   key kept outside the database (only `storage/profiles.py` changes), show only the last 4 digits, ask for the
   password again before filling a form, and stop FastAPI's built-in validation errors from repeating the input.
-- **Tested** with fake details: format clean-up and every rejection, an unknown detail, filling the real I-765 PDF
-  and reading it back, the API (save, show, download, delete, login required, one user can't see another's), and
-  the PostgreSQL store (save, replace, delete with the account). In the browser: a wrong SSN showed its message,
-  the saved details came back cleaned up, and the downloaded form, uploaded to **Check a form**, had no problems in
-  the filled parts.
+- **Tested** with fake details: format clean-up and every rejection, that every detail is used by some form and the
+  shared ones by all four, filling each real PDF and reading it back (text, checkboxes, read-only copies), the
+  format review of the filled forms, a missing blank form or renamed field stopping startup, the API (forms list,
+  save, show, download each form, unknown form, delete, login required, one user can't see another's), and the
+  PostgreSQL store. In the browser: ticking I-485 added its 11 questions with their tags, ticking I-130 added its
+  note and questions, the saved details came back cleaned up, and both downloads were PDFs. Choosing "An
+  interpreter" opened the interpreter's boxes and "A preparer" the preparer's; the saved I-765 downloaded. A
+  fully saved I-765, downloaded and uploaded to **Check a form**, got only the signature reminder.
+- **Fixing a form on the page was tested** in the browser with a partly saved fake I-765: 18 problems with their
+  fields outlined. Clicking Part 3, Item 3 scrolled to page 4 and put the cursor in the phone box. After typing a
+  phone number and ticking a marital status, **Check again** said "2 fixed", the typed values stayed, and the list
+  still had one check. **Ask** on Item 12 got a sourced answer. Tests cover the field lookup, the re-check (same
+  check, issues replaced, login and owner required) and the PostgreSQL `replace`.
 
 ## Repository layout
 
@@ -822,8 +923,9 @@ immigration_helper/
   accounts/     sign-up, log-in, sessions, password hashing
   history/      saved conversations: ChatService and its data types
   storage/      all PostgreSQL access (users, sessions, conversations, forms, reviews, profiles)
-  review/       form review: reading and filling fillable PDFs, the I-765 checks, the review service
-  profiles/     My details: the saved details, their types, filling Form I-765 with them
+  review/       form review: reading and filling fillable PDFs, the official forms, the I-765 and format checks
+  profiles/     My details: the saved details, their types, where each goes on each form, filling the forms
+prompts/        the agent's instructions (clearpath-agent.md): edit this file to adjust the agent
 results/        saved evaluation runs (JSON) and hand-grading sheets (CSV)
 tests/
 web/            Next.js app: login, chat list and chat (app/), API client (lib/api.ts)

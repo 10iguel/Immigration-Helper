@@ -5,7 +5,9 @@ import pytest
 
 from immigration_helper.answering import Agent, Citation, InstructionSearch, PriorMessage, ReplyKind
 from immigration_helper.answering.agent import HISTORY_MESSAGES, MAX_SEARCHES, UNGROUNDED_REPLY
-from immigration_helper.answering.prompt import SEARCH_TOOL
+from immigration_helper import config
+from immigration_helper.answering.prompt import SEARCH_TOOL, load_agent_instructions
+from immigration_helper.retrieval.rewriting import QUERY_EXAMPLES
 from immigration_helper.chat_model import ChatUsage, OpenAIChatModel, ToolCall, ToolStep
 from immigration_helper.models import FormId
 from immigration_helper.retrieval import ScoredChunk
@@ -50,6 +52,9 @@ class ScriptedModel:
         return ToolStep((), step, {"role": "assistant", "content": json.dumps(step)}, USAGE)
 
 
+TEST_INSTRUCTIONS = "Test instructions."
+
+
 def reply(kind: str, text: str = "Yes.", cited: list[str] | None = None) -> dict:
     return {"reply_type": kind, "answer": text, "cited_chunk_ids": cited or []}
 
@@ -57,7 +62,7 @@ def reply(kind: str, text: str = "Yes.", cited: list[str] | None = None) -> dict
 def make_agent(model, retriever=None, form_filter=True) -> tuple[Agent, RecordingRetriever]:
     retriever = retriever or RecordingRetriever()
     search = InstructionSearch(retriever, {FormId("I-485"), FormId("I-765")}, passages=8, form_filter=form_filter)
-    return Agent(model, search), retriever
+    return Agent(model, search, TEST_INSTRUCTIONS), retriever
 
 
 def test_agent_searches_then_answers_with_citations_from_chunk_metadata():
@@ -212,3 +217,12 @@ def test_openai_chat_model_raises_on_truncated_reply():
 def test_unknown_chat_model_is_rejected():
     with pytest.raises(ValueError):
         OpenAIChatModel("gpt-unknown", client=SimpleNamespace())
+
+
+def test_the_agent_instructions_file_loads_without_comments_and_with_examples():
+    instructions = load_agent_instructions(config.AGENT_INSTRUCTIONS_PATH)
+
+    assert instructions.startswith("You are ClearPath")
+    assert "<!--" not in instructions and "{{query_examples}}" not in instructions
+    assert QUERY_EXAMPLES in instructions
+    assert '"conversation"' in instructions and "search_instructions" in instructions

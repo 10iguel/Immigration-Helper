@@ -22,15 +22,22 @@ class PostgresReviewStore:
                 "RETURNING upload_id, uploaded_at",
                 (user_id, form.value, filename),
             ).fetchone()
-            with connection.cursor() as cursor:
-                cursor.executemany(
-                    "INSERT INTO form_issue (upload_id, severity, location, message, instruction_label) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    [(row["upload_id"], issue.severity.value, issue.location, issue.message, issue.instruction_label)
-                     for issue in issues],
-                )
-        errors = sum(1 for issue in issues if issue.severity is Severity.ERROR)
-        return ReviewSummary(row["upload_id"], form, filename, row["uploaded_at"], errors, len(issues) - errors)
+            _insert_issues(connection, row["upload_id"], issues)
+        return _new_summary(row, form, filename, issues)
+
+    def replace(self, user_id: int, review_id: int, form: FormId, filename: str,
+                issues: list[Issue]) -> ReviewSummary | None:
+        with self._database.connect() as connection:
+            row = connection.execute(
+                "UPDATE uploaded_form SET form_id = %s, original_filename = %s, uploaded_at = now() "
+                "WHERE upload_id = %s AND user_id = %s RETURNING upload_id, uploaded_at",
+                (form.value, filename, review_id, user_id),
+            ).fetchone()
+            if row is None:
+                return None
+            connection.execute("DELETE FROM form_issue WHERE upload_id = %s", (review_id,))
+            _insert_issues(connection, review_id, issues)
+        return _new_summary(row, form, filename, issues)
 
     def list_for(self, user_id: int) -> list[ReviewSummary]:
         with self._database.connect() as connection:
@@ -63,6 +70,21 @@ class PostgresReviewStore:
                 "DELETE FROM uploaded_form WHERE upload_id = %s AND user_id = %s", (review_id, user_id)
             ).rowcount
         return deleted == 1
+
+
+def _insert_issues(connection, upload_id: int, issues: list[Issue]) -> None:
+    with connection.cursor() as cursor:
+        cursor.executemany(
+            "INSERT INTO form_issue (upload_id, severity, location, message, instruction_label) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            [(upload_id, issue.severity.value, issue.location, issue.message, issue.instruction_label)
+             for issue in issues],
+        )
+
+
+def _new_summary(row: dict, form: FormId, filename: str, issues: list[Issue]) -> ReviewSummary:
+    errors = sum(1 for issue in issues if issue.severity is Severity.ERROR)
+    return ReviewSummary(row["upload_id"], form, filename, row["uploaded_at"], errors, len(issues) - errors)
 
 
 def _summary(row: dict) -> ReviewSummary:

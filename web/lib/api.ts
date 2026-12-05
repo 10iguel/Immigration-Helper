@@ -50,6 +50,7 @@ export type ReviewIssue = {
   location: string; // e.g. "Part 2, Item Number 16"
   message: string;
   source: string | null; // the instruction passage behind the check
+  fields: string[]; // the PDF fields at the location, e.g. "Page2[0].Line7_AlienNumber[0]"
 };
 
 export type ReviewSummary = {
@@ -61,27 +62,46 @@ export type ReviewSummary = {
   warnings: number;
 };
 
-export type ReviewDetail = ReviewSummary & { issues: ReviewIssue[] };
+export type ReviewDetail = ReviewSummary & {
+  checks: "every_item" | "format"; // every item of the form, or only the format of what's filled in
+  issues: ReviewIssue[];
+};
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // same limit the API enforces
 
-export const checkForm = (file: File) => {
-  const body = new FormData(); // the browser sets the multipart Content-Type itself
-  body.append("file", file);
-  return request<ReviewDetail>("/api/reviews", { method: "POST", body });
-};
+export const checkForm = (file: File) => request<ReviewDetail>("/api/reviews", { method: "POST", body: upload(file) });
+// Checks a corrected copy and replaces the review's problems with what's left.
+export const checkAgain = (id: number, file: File) =>
+  request<ReviewDetail>(`/api/reviews/${id}`, { method: "PUT", body: upload(file) });
 export const listReviews = () => request<ReviewSummary[]>("/api/reviews");
 export const getReview = (id: number) => request<ReviewDetail>(`/api/reviews/${id}`);
 export const deleteReview = (id: number) => request<void>(`/api/reviews/${id}`, { method: "DELETE" });
 
-// "My details": every value is text, or null when it isn't saved. date_of_birth is yyyy-mm-dd.
+// The interpreter's or preparer's details, e.g. "interpreter_phone".
+function helperFields<Role extends string>(role: Role) {
+  return [
+    `${role}_family_name`, `${role}_given_name`, `${role}_business`, `${role}_street`, `${role}_city`,
+    `${role}_state`, `${role}_zip_code`, `${role}_phone`, `${role}_email`,
+  ] as const;
+}
+
+// "My details": every value is text, or null when it isn't saved. Dates are yyyy-mm-dd.
 export const PROFILE_FIELDS = [
   "family_name", "given_name", "middle_name", "a_number", "uscis_account_number", "ssn", "date_of_birth",
   "city_of_birth", "state_of_birth", "country_of_birth", "country_of_citizenship", "daytime_phone", "mobile_phone",
-  "email", "street", "city", "state", "zip_code",
+  "email", "street", "city", "state", "zip_code", "mailing_is_physical", "physical_street", "physical_city",
+  "physical_state", "physical_zip_code", "used_other_names", "other_family_name", "other_given_name",
+  "other_middle_name", "filed_i765_before", "sex", "marital_status", "i94_number", "passport_number",
+  "passport_country", "passport_expiration", "last_arrival_date", "last_arrival_city", "last_arrival_state",
+  "status_at_last_arrival", "current_status", "eligibility_category", "filing_for", "petitioner_status",
+  "reason_for_applying", "form_reader", "interpreter_language", "prepared_by",
+  ...helperFields("interpreter"), ...helperFields("preparer"),
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 export type ProfileDetails = Record<ProfileField, string | null>;
+
+// A form My details can fill in, and the details it uses.
+export type FillableForm = { form: string; title: string; details: ProfileField[]; note: string | null };
 
 export const getProfile = () => request<ProfileDetails>("/api/profile");
 export const saveProfile = (details: ProfileDetails) =>
@@ -89,7 +109,15 @@ export const saveProfile = (details: ProfileDetails) =>
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(details),
   });
 export const deleteProfile = () => request<void>("/api/profile", { method: "DELETE" });
-export const FILLED_I765_URL = "/api/profile/i-765.pdf"; // a download link: the browser sends the login cookie
+export const getFillableForms = () => request<FillableForm[]>("/api/profile/forms");
+// A download link: the browser sends the login cookie.
+export const filledFormUrl = (form: string) => `/api/profile/${form.toLowerCase()}.pdf`;
+
+function upload(file: File): FormData {
+  const body = new FormData(); // the browser sets the multipart Content-Type itself
+  body.append("file", file);
+  return body;
+}
 
 function post<T>(path: string, body: object): Promise<T> {
   return request<T>(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

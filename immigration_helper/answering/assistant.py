@@ -6,6 +6,7 @@ from pathlib import Path
 
 from immigration_helper import config
 from immigration_helper.answering.agent import Agent, InstructionSearch, PriorMessage
+from immigration_helper.answering.prompt import load_agent_instructions
 from immigration_helper.answering.answer import Answer
 from immigration_helper.chat_model import NO_USAGE, OpenAIChatModel
 from immigration_helper.ingestion import ChunkStore
@@ -23,6 +24,7 @@ class AssistantSettings:
     embedding_model: str = config.EMBEDDING_MODEL
     chunks_path: Path = config.CHUNKS_PATH
     index_dir: Path = config.VECTOR_INDEX_DIR
+    instructions_path: Path = config.AGENT_INSTRUCTIONS_PATH
 
 
 @dataclass(frozen=True)
@@ -68,7 +70,8 @@ class Assistant:
         search = InstructionSearch(EmbeddingRetriever(chunks, embedder, settings.index_dir),
                                    known_forms={chunk.form for chunk in chunks},
                                    passages=settings.passages, form_filter=settings.form_filter)
-        return cls(Agent(OpenAIChatModel(settings.chat_model), search), embedder)
+        instructions = load_agent_instructions(settings.instructions_path)
+        return cls(Agent(OpenAIChatModel(settings.chat_model), search, instructions), embedder)
 
     def ask(self, question: str, history: Sequence[PriorMessage] = ()) -> Reply:
         with self._lock:

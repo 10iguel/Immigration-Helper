@@ -35,6 +35,10 @@ class Review:
 class ReviewStore(Protocol):
     def save(self, user_id: int, form: FormId, filename: str, issues: list[Issue]) -> ReviewSummary: ...
 
+    def replace(self, user_id: int, review_id: int, form: FormId, filename: str,
+                issues: list[Issue]) -> ReviewSummary | None:
+        """Puts a new check's issues in place of the review's; None if it doesn't exist or isn't the user's."""
+
     def list_for(self, user_id: int) -> list[ReviewSummary]:
         """The user's reviews, newest first."""
 
@@ -56,6 +60,25 @@ class ReviewService:
         issues = self._reviewer.review(form)
         summary = self._store.save(user.user_id, form.form, _safe_name(filename), issues)
         return Review(summary, tuple(issues))
+
+    def recheck(self, user: User, review_id: int, filename: str, data: bytes) -> Review:
+        """Checks a corrected copy of the form and keeps its issues in place of the review's, so fixing a form
+        doesn't fill the list with checks. Raises ReviewNotFoundError or UnreadableFormError."""
+        self.review(user, review_id)  # not found before reading the file
+        form = read_filled_form(data)
+        issues = self._reviewer.review(form)
+        summary = self._store.replace(user.user_id, review_id, form.form, _safe_name(filename), issues)
+        if summary is None:  # deleted meanwhile
+            raise ReviewNotFoundError()
+        return Review(summary, tuple(issues))
+
+    def fields_at(self, form: FormId, location: str) -> tuple[str, ...]:
+        """The names of the PDF fields at an issue's location, for pointing at them."""
+        return self._reviewer.fields_at(form, location)
+
+    def checks_every_item(self, form: FormId) -> bool:
+        """True if every item of the form is checked; the other forms get format checks only."""
+        return self._reviewer.checks_every_item(form)
 
     def reviews(self, user: User) -> list[ReviewSummary]:
         return self._store.list_for(user.user_id)

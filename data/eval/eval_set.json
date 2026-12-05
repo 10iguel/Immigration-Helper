@@ -402,7 +402,10 @@
   "conversation": [
     {"id": "c01", "message": "awesome, thanks!"},
     {"id": "c02", "message": "hi! who are you?"},
-    {"id": "c03", "message": "What can you help me with?"}
+    {"id": "c03", "message": "What can you help me with?"},
+    {"id": "c04", "message": "how are you doing ?"},
+    {"id": "c05", "message": "good morning! how's your day going?"},
+    {"id": "c06", "message": "what's the weather like in Provo today?"}
   ],
   "follow_ups": [
     {"id": "f01", "form": "I-485", "previous_question": "My green card application is still being processed. Can I get permission to work while I wait?", "question": "Can I also travel outside the country while I wait?", "answer_phrases": ["USCIS will consider your application as abandoned unless"], "reference_answer": "Traveling outside the US while the green card application (Form I-485) is pending abandons it unless you first get an Advance Parole Document (Form I-131), or you are an H-1B/H-4, L, V or K-3/K-4 nonimmigrant maintaining status, or a TPS beneficiary traveling with authorization."},

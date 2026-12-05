@@ -21,3 +21,9 @@
   color: var(--muted);
   line-height: 1.45;
 }
+
+/* A form being fixed (Check a form) needs the whole window: the sidebar goes to the left edge, the form fills the
+   middle and its problems take the right edge. The other panels keep the reading width above. */
+.page:has([data-full-width]:not([hidden] *)) {
+  max-width: none;
+}

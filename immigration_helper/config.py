@@ -3,9 +3,9 @@ import os
 from pathlib import Path
 
 FORMS_DIR = Path("data/forms")
-BLANK_I765_PATH = FORMS_DIR / "i-765.pdf"  # filled in with users' saved details
 CHUNKS_PATH = Path("data/index/chunks.jsonl")
 VECTOR_INDEX_DIR = Path("data/index/chroma")
+AGENT_INSTRUCTIONS_PATH = Path("prompts/clearpath-agent.md")  # the search agent's instructions; edit to change it
 EVAL_SET_PATH = Path("data/eval/eval_set.json")
 RESULTS_DIR = Path("results")
 

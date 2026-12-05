@@ -1,10 +1,25 @@
 """Fills the official fillable Form I-765 with FAKE data, so form review is tested on real PDFs without real people."""
+import functools
 from pathlib import Path
 
-from immigration_helper.review import fill_form
+from immigration_helper.review import OfficialForms, blank_form_paths, fill_form
 from immigration_helper.review import i765_rules as fields
 
-I765_PDF = Path("data/forms/i-765.pdf")
+FORMS_DIR = Path("data/forms")
+I765_PDF = FORMS_DIR / "i-765.pdf"
+
+
+@functools.cache
+def official_forms() -> OfficialForms:
+    """The blank official forms, read once for all tests."""
+    return OfficialForms.load(FORMS_DIR)
+
+
+@functools.cache
+def blank_forms() -> tuple[bytes, ...]:
+    """The blank official PDFs, as My details fills them in."""
+    return tuple(path.read_bytes() for path in blank_form_paths(FORMS_DIR))
+
 
 # A correctly filled form. Every value is made up.
 CORRECT_TEXT = {

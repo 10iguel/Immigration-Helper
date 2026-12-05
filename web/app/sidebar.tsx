@@ -27,7 +27,7 @@ export function Sidebar(
         + New chat
       </button>
       <PanelButton current={panel} panel="profile" onOpen={onOpenPanel}>My details</PanelButton>
-      <PanelButton current={panel} panel="review" onOpen={onOpenPanel}>Check a form (I-765)</PanelButton>
+      <PanelButton current={panel} panel="review" onOpen={onOpenPanel}>Check a form</PanelButton>
       <ul className={styles.list}>
         {conversations.map((conversation) => (
           <li key={conversation.id}>

@@ -25,7 +25,7 @@ from tests.fakes import (
     InMemoryUserStore,
     StubAssistant,
 )
-from tests.form_factory import CORRECT_TEXT, I765_PDF, fill_i765
+from tests.form_factory import CORRECT_TEXT, blank_forms, fill_i765, official_forms
 from tests.test_answering import RecordingRetriever, ScriptedModel, reply
 
 
@@ -41,7 +41,7 @@ class FreeEmbedder:
 
 def make_assistant(*steps) -> Assistant:
     search = InstructionSearch(RecordingRetriever((PASSAGE,)), {FormId("I-485")}, passages=8)
-    return Assistant(Agent(ScriptedModel(*steps), search), FreeEmbedder())
+    return Assistant(Agent(ScriptedModel(*steps), search, "Test instructions."), FreeEmbedder())
 
 
 def test_reply_cost_covers_this_message_only():
@@ -74,14 +74,14 @@ CREDENTIALS = {"email": "ana@example.com", "password": "correct horse battery"}
 def make_client(assistant: StubAssistant | None = None) -> TestClient:
     chats = ChatService(assistant or StubAssistant(), InMemoryConversationStore())
     reviews = ReviewService(review_reviewer(), InMemoryReviewStore())
-    profiles = ProfileService(InMemoryProfileStore(), I765_PDF.read_bytes())
+    profiles = ProfileService(InMemoryProfileStore(), blank_forms())
     return TestClient(create_app(AccountService(InMemoryUserStore()), chats, reviews, profiles))
 
 
 @functools.cache
 def review_reviewer() -> FormReviewer:
     chunks = SectionChunker().chunk(InstructionReader().read(Path("data/forms/i-765instr.pdf")))
-    return FormReviewer(chunks, today=lambda: date(2026, 11, 20))
+    return FormReviewer(chunks, official_forms(), today=lambda: date(2026, 11, 20))
 
 
 def signed_up_client(assistant: StubAssistant | None = None) -> TestClient:
@@ -191,6 +191,7 @@ def test_reviewing_a_form_saves_only_the_issues_and_can_be_listed_opened_and_del
     assert review.status_code == 201
     body = review.json()
     assert (body["form"], body["filename"], body["errors"], body["warnings"]) == ("I-765", "i765.pdf", 1, 0)
+    assert body["checks"] == "every_item"
     assert body["issues"][0]["location"] == "Part 2, Item Number 16"
     assert body["issues"][0]["source"].startswith("Form I-765 Instructions (08/21/25)")
     assert "1990-05-14" not in review.text
@@ -204,9 +205,18 @@ def test_review_rejects_files_it_cannot_check():
     client = signed_up_client()
 
     assert upload(client, b"not a pdf").status_code == 422
-    assert "can check Form I-765" in upload(client, Path("data/forms/i-130.pdf").read_bytes()).json()["detail"]
+    assert "doesn't look like a USCIS form" in upload(client, Path("data/forms/i-765instr.pdf").read_bytes()).text
     assert upload(client, b"%PDF" + b"0" * (5 * 1024 * 1024)).status_code == 413
     assert client.get("/api/reviews").json() == []
+
+
+def test_other_official_forms_get_format_checks():
+    client = signed_up_client()
+
+    review = upload(client, Path("data/forms/i-130.pdf").read_bytes(), "i-130.pdf")
+
+    assert review.status_code == 201
+    assert (review.json()["form"], review.json()["checks"], review.json()["issues"]) == ("I-130", "format", [])
 
 
 def test_reviews_need_login_and_belong_to_one_user():
@@ -219,3 +229,33 @@ def test_reviews_need_login_and_belong_to_one_user():
     assert client.get(f"/api/reviews/{anas}").status_code == 404
     assert client.delete(f"/api/reviews/{anas}").status_code == 404
     assert client.get("/api/reviews").json() == []
+
+
+def test_an_issue_names_the_fields_it_points_at():
+    client = signed_up_client()
+
+    issue = upload(client, fill_i765({**CORRECT_TEXT, fields.DATE_OF_BIRTH: "1990-05-14"})).json()["issues"][0]
+
+    assert issue["fields"] == [fields.DATE_OF_BIRTH]
+
+
+def test_checking_a_corrected_form_again_replaces_the_issues_of_the_same_review():
+    client = signed_up_client()
+    first = upload(client, fill_i765({**CORRECT_TEXT, fields.DATE_OF_BIRTH: "1990-05-14"})).json()
+
+    again = client.put(f"/api/reviews/{first['id']}", files={"file": ("fixed.pdf", fill_i765(), "application/pdf")})
+
+    assert again.status_code == 200
+    assert (again.json()["id"], again.json()["filename"], again.json()["errors"]) == (first["id"], "fixed.pdf", 0)
+    assert [(r["id"], r["errors"]) for r in client.get("/api/reviews").json()] == [(first["id"], 0)]
+    assert client.get(f"/api/reviews/{first['id']}").json()["issues"] == []
+
+
+def test_checking_again_needs_a_readable_form_and_the_users_own_review():
+    client = signed_up_client()
+    review = upload(client, fill_i765()).json()["id"]
+
+    assert client.put(f"/api/reviews/{review}", files={"file": ("x.pdf", b"not a pdf")}).status_code == 422
+    client.cookies.clear()
+    client.post("/api/auth/signup", json={"email": "bo@example.com", "password": "another password"})
+    assert client.put(f"/api/reviews/{review}", files={"file": ("x.pdf", fill_i765())}).status_code == 404

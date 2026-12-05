@@ -13,6 +13,8 @@
 --   * Personal values from uploaded forms (A-Number, SSN, ...) are never stored here; issues point to a location.
 --   * Users can save their own details in user_profile to fill in forms (2026-11-26). Plain values for now, with
 --     fake data only; encryption is planned.
+--   * user_profile holds the details of every form ClearPath fills in (I-130, I-131, I-485, I-765), not only
+--     Form I-765 (2026-12-04).
 
 CREATE TABLE uscis_form (
     form_id      TEXT PRIMARY KEY CHECK (form_id ~ '^I-[0-9]{3}[A-Z]?$'),  -- e.g. 'I-485'
@@ -111,5 +113,55 @@ CREATE TABLE user_profile (
     city                 TEXT,
     state                TEXT CHECK (state ~ '^[A-Z]{2}$'),
     zip_code             TEXT CHECK (zip_code ~ '^[0-9]{5}$'),
+    -- the physical address if it isn't the mailing address, one other name used, an earlier I-765 (2026-12-04)
+    mailing_is_physical  TEXT CHECK (mailing_is_physical IN ('yes', 'no')),
+    physical_street      TEXT,
+    physical_city        TEXT,
+    physical_state       TEXT CHECK (physical_state ~ '^[A-Z]{2}$'),
+    physical_zip_code    TEXT CHECK (physical_zip_code ~ '^[0-9]{5}$'),
+    used_other_names     TEXT CHECK (used_other_names IN ('yes', 'no')),
+    other_family_name    TEXT,
+    other_given_name     TEXT,
+    other_middle_name    TEXT,
+    filed_i765_before    TEXT CHECK (filed_i765_before IN ('yes', 'no')),
+    sex                  TEXT CHECK (sex IN ('female', 'male')),
+    marital_status       TEXT CHECK (marital_status IN ('single', 'married', 'divorced', 'widowed', 'separated',
+                                                        'annulled')),
+    i94_number           TEXT CHECK (i94_number ~ '^[0-9]{9}[A-Z0-9][0-9]$'),
+    passport_number      TEXT,
+    passport_country     TEXT,
+    passport_expiration  DATE,
+    last_arrival_date    DATE,
+    last_arrival_city    TEXT,
+    last_arrival_state   TEXT CHECK (last_arrival_state ~ '^[A-Z]{2}$'),
+    status_at_last_arrival TEXT,
+    current_status       TEXT,
+    eligibility_category TEXT,  -- Form I-765, e.g. '(c)(9)'
+    -- Form I-130: who the petition is for, and the petitioner's status
+    filing_for           TEXT CHECK (filing_for IN ('spouse', 'parent', 'sibling', 'child')),
+    petitioner_status    TEXT CHECK (petitioner_status IN ('us_citizen', 'permanent_resident')),
+    -- Form I-765 Part 1, and who read and who filled in the form (2026-12-04)
+    reason_for_applying  TEXT CHECK (reason_for_applying IN ('initial', 'replacement', 'renewal')),
+    form_reader          TEXT CHECK (form_reader IN ('myself', 'interpreter')),
+    interpreter_language TEXT,
+    prepared_by          TEXT CHECK (prepared_by IN ('myself', 'preparer')),
+    interpreter_family_name TEXT,
+    interpreter_given_name TEXT,
+    interpreter_business TEXT,
+    interpreter_street   TEXT,
+    interpreter_city     TEXT,
+    interpreter_state    TEXT CHECK (interpreter_state ~ '^[A-Z]{2}$'),
+    interpreter_zip_code TEXT CHECK (interpreter_zip_code ~ '^[0-9]{5}$'),
+    interpreter_phone    TEXT CHECK (interpreter_phone ~ '^[0-9]{10}$'),
+    interpreter_email    TEXT,
+    preparer_family_name TEXT,
+    preparer_given_name  TEXT,
+    preparer_business    TEXT,
+    preparer_street      TEXT,
+    preparer_city        TEXT,
+    preparer_state       TEXT CHECK (preparer_state ~ '^[A-Z]{2}$'),
+    preparer_zip_code    TEXT CHECK (preparer_zip_code ~ '^[0-9]{5}$'),
+    preparer_phone       TEXT CHECK (preparer_phone ~ '^[0-9]{10}$'),
+    preparer_email       TEXT,
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
 );

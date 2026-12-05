@@ -1,0 +1,37 @@
+/* pdf.js positions pages inside an absolutely positioned, scrolling container. */
+.container {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
+}
+
+.error,
+.warning,
+.focused {
+  border-radius: 2px;
+}
+
+.error {
+  outline: 2px solid #d64545;
+  background: rgb(214 69 69 / 0.12);
+}
+
+.warning {
+  outline: 2px solid #d89614;
+  background: rgb(216 150 20 / 0.12);
+}
+
+.focused {
+  animation: pulse 1.6s ease-out 2;
+  z-index: 5;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}

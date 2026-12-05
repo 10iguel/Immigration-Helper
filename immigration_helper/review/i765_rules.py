@@ -12,19 +12,10 @@ How strict each check is follows the instructions:
 """
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import date
 
-from immigration_helper.review.filled_form import FilledForm, Severity, parse_form_date
-
-Finding = tuple[Severity, str]
-
-
-@dataclass(frozen=True)
-class Rule:
-    location: str
-    instruction_phrase: str | None  # copied from the instructions; resolved to a citation when the reviewer starts
-    check: Callable[[FilledForm], list[Finding]]
+from immigration_helper.review.filled_form import Finding, FilledForm, Rule, Severity, parse_form_date
+from immigration_helper.review.values import has_digits, is_email, is_not_applicable
 
 
 # Part 1
@@ -88,9 +79,9 @@ SIGNATURE, SIGNATURE_DATE = "Page4[0].Pt3Line7a_Signature[0]", "Page4[0].Pt3Line
 _PART_3_STATEMENT = "Select the appropriate box to indicate whether you read this application yourself"
 
 
-def i765_rules(current_edition: date, today: Callable[[], date] = date.today) -> list[Rule]:
+def i765_rules(today: Callable[[], date] = date.today) -> list[Rule]:
+    """Every item of the form. (The edition is checked before any rule runs: see OfficialForms.)"""
     return [
-        Rule("Form edition", None, lambda form: _edition(form, current_edition)),
         Rule("Part 1, Item Number 1", "You must select one Item Number that best describes your reason for applying",
              lambda form: _exactly_one(form, REASON, "Select exactly one reason for applying")),
         Rule("Part 2, Item Numbers 1.a. - 1.b.", "Provide your full legal name as shown on your birth certificate",
@@ -181,10 +172,6 @@ def _not_applicable_reminder(form: FilledForm, names: tuple[str, ...], what: str
     return [(Severity.WARNING, f'{what}. If {when}, type "N/A".')]
 
 
-def _is_not_applicable(text: str) -> bool:
-    return text.upper() in ("N/A", "NA", "NONE")
-
-
 def _address(form: FilledForm, labeled: dict[str, str], which: str) -> list[Finding]:
     findings = [(Severity.ERROR, f"The {which} {label} is empty.") for label, name in labeled.items()
                 if not form.text(name)]
@@ -205,10 +192,6 @@ def _date_problem(text: str, what: str, today: date | None = None) -> list[Findi
     return []
 
 
-def _is_phone(text: str) -> bool:
-    return re.fullmatch(r"\d{10}", re.sub(r"[\s()\-.]", "", text)) is not None
-
-
 def _category(form: FilledForm) -> tuple[str, str, str]:
     """The eligibility category as (letter, number, sub-letter), lowercase and without brackets: (c)(3)(C) is
     ("c", "3", "c")."""
@@ -221,14 +204,6 @@ def _for_category(form: FilledForm, category: tuple[str, str, str], check: Calla
 
 
 # The checks of single items ------------------------------------------------------------------------------------------
-
-def _edition(form: FilledForm, current: date) -> list[Finding]:
-    if form.edition == current:
-        return []
-    return [(Severity.WARNING, f"This is the {form.edition:%m/%d/%y} edition of the form, but ClearPath checks the "
-                               f"{current:%m/%d/%y} edition. Make sure you use the edition USCIS currently accepts "
-                               "(uscis.gov/i-765).")]
-
 
 def _other_names(form: FilledForm) -> list[Finding]:
     return _not_applicable_reminder(
@@ -249,7 +224,7 @@ def _a_number(form: FilledForm) -> list[Finding]:
     value = form.text(A_NUMBER)
     if not value:
         return [(Severity.WARNING, 'The A-Number is empty. If you don\'t have one, the instructions say to type "N/A".')]
-    if _is_not_applicable(value) or re.fullmatch(r"\d{9}", value):
+    if is_not_applicable(value) or re.fullmatch(r"\d{9}", value):
         return []
     return [(Severity.ERROR, "The A-Number should be 9 digits (the form asks for a 9-digit number), or \"N/A\" if you "
                              "don't have one.")]
@@ -287,7 +262,7 @@ def _travel_document(form: FilledForm) -> list[Finding]:
         return [(Severity.WARNING, "The passport and travel document numbers (18-19) are empty. If you traveled to "
                                    "the United States with one, enter it even if it has expired; if not, type "
                                    '"N/A".')]
-    if all(not text or _is_not_applicable(text) for text in documents):
+    if all(not text or is_not_applicable(text) for text in documents):
         return []
     findings = _required(form, {"country that issued your passport or travel document (20)": DOCUMENT_COUNTRY,
                                 "expiration date of your passport or travel document (21)": DOCUMENT_EXPIRES})
@@ -337,7 +312,7 @@ def _daytime_phone(form: FilledForm) -> list[Finding]:
     value = form.text(DAYTIME_PHONE)
     if not value:
         return [(Severity.ERROR, "The daytime telephone number is empty.")]
-    if not _is_phone(value):
+    if not has_digits(value, 10):
         return [(Severity.ERROR, "The daytime telephone number should be 10 digits.")]
     return []
 
@@ -346,9 +321,9 @@ def _mobile_and_email(form: FilledForm) -> list[Finding]:
     """Both are "(if any)", so empty is fine; what's typed must look right."""
     findings: list[Finding] = []
     mobile, email = form.text(MOBILE_PHONE), form.text(EMAIL)
-    if mobile and not _is_not_applicable(mobile) and not _is_phone(mobile):
+    if mobile and not is_not_applicable(mobile) and not has_digits(mobile, 10):
         findings.append((Severity.ERROR, "The mobile telephone number (4) should be 10 digits."))
-    if email and not _is_not_applicable(email) and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+    if email and not is_not_applicable(email) and not is_email(email):
         findings.append((Severity.ERROR, "The email address (5) doesn't look like an email address."))
     return findings
 

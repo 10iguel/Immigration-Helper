@@ -29,6 +29,28 @@
   font-size: 0.88rem;
 }
 
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.note {
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.tag {
+  margin-left: 6px;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 600;
+}
+
 .form {
   display: flex;
   flex-direction: column;
@@ -43,6 +65,12 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--background);
+}
+
+.groupHint {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 .group legend {
@@ -61,7 +89,9 @@
 }
 
 .field input,
-.short input {
+.short input,
+.field select,
+.short select {
   width: 100%;
   min-width: 0;
   padding: 7px 9px;
@@ -74,7 +104,9 @@
 }
 
 .field input:focus,
-.short input:focus {
+.short input:focus,
+.field select:focus,
+.short select:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }

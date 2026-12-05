@@ -62,7 +62,7 @@ Learn these. They make you sound like you measured everything, because you did.
 |---|---|
 | Forms covered | 4 (I-130, I-131, I-485, I-765) |
 | Chunks (searchable passages) | 466 |
-| Test messages | 88 (37 plain, 37 jargon, 8 out of scope, 3 small talk, 3 follow-ups) |
+| Test messages | 91 (37 plain, 37 jargon, 8 out of scope, 6 small talk or off-topic, 3 follow-ups) |
 | Right passage in top 5 (Recall@5) | 97% (was 74% for plain questions before official vocabulary) |
 | Answers correct (search agent) | **96%** of 77 answerable (jargon 100%) |
 | Searched before answering | **100%** of answerable questions |
@@ -70,7 +70,8 @@ Learn these. They make you sound like you measured everything, because you did.
 | Judge vs. me (human check) | Agreed on 13 of 15 (87%) |
 | Cost per question | about **$0.0019** (small talk: $0.0005) |
 | Passages per search / searches per message | 8 / at most 2 |
-| Form review (I-765) | 29 checks; 35 planted mistakes all found; 0 false alarms on a correct form |
+| Form review | I-765: 28 item checks, 35 planted mistakes all found, 0 false alarms; I-130, I-131, I-485: format checks; only official USCIS forms accepted; the form opens beside its problems, is fixed on the page and checked again, and Ask explains a problem |
+| My details | Fills all 4 forms; 64 saved details, the shared ones on every form, the rest shown per chosen form; follow-up boxes (interpreter, preparer, physical address, other name) only when the answer needs them; a fully saved I-765 passes the review except the signature |
 
 ---
 
@@ -142,7 +143,7 @@ full SQL is in [`db/schema.sql`](../db/schema.sql).
 ```
 APP_USER 1──N USER_SESSION
 APP_USER 1──N CONVERSATION 1──N MESSAGE 1──N CITATION N──1 USCIS_FORM
-APP_USER 1──N UPLOADED_FORM 1──N FORM_ISSUE          (form review: built for Form I-765)
+APP_USER 1──N UPLOADED_FORM 1──N FORM_ISSUE          (form review: Forms I-130, I-131, I-485, I-765)
 USCIS_FORM 1──N UPLOADED_FORM
 APP_USER 1──1 USER_PROFILE                           (My details: optional, at most one per user)
 ```
@@ -157,7 +158,7 @@ APP_USER 1──1 USER_PROFILE                           (My details: optional, 
 | `uscis_form` | form_id PK ('I-485'), title, edition_date (filled from the PDFs when the API starts) |
 | `uploaded_form` | upload_id PK, user_id FK, form_id FK, original_filename, uploaded_at (no file is stored) |
 | `form_issue` | issue_id PK, upload_id FK, severity, location ('Part 2, Item 8'), message |
-| `user_profile` | **user_id PK and FK** (one row per user), names, a_number, ssn, birth (date, city, state, country), citizenship, address, phones, email; CHECK constraints on each format (fake data only, not encrypted yet) |
+| `user_profile` | **user_id PK and FK** (one row per user), names, a_number, ssn, birth (date, city, state, country), citizenship, address, phones, email, sex, marital status, passport and last arrival, I-94, status, I-765 reason and category, two I-130 answers, who read and filled in the form, the interpreter's and preparer's details, physical address, one other name, an earlier I-765; CHECK constraints on each format (fake data only, not encrypted yet) |
 
 **The decisions, and how to say them:**
 1. "Questions and answers share **one `message` table** with a `role` column, because a chat is just an ordered list
@@ -266,7 +267,7 @@ Earlier: *"I'm a US citizen. Can I sponsor my brother?"* Now: *"What about my mo
 | **Python owns the database (no Prisma)** | One language for all business logic; SQL in one package | 3 tests run the real SQL on Postgres |
 
 ### How do you know it works? (they WILL ask this)
-- **Test set:** 88 messages: each topic in plain words and in jargon, plus questions it *should* refuse, small talk,
+- **Test set:** 91 messages: each topic in plain words and in jargon, plus questions it *should* refuse, small talk,
   and follow-ups asked after an earlier question in the same chat.
 - **Retrieval metrics:** Recall@5 and MRR, which check whether the right passage is found and how high it ranks.
 - **LLM-as-judge:** a stronger model (GPT-4.1) grades every answer against a reference answer.
@@ -291,6 +292,12 @@ Earlier: *"I'm a US citizen. Can I sponsor my brother?"* Now: *"What about my mo
 - **"What's still not perfect?"** For questions like "how much is the fee?", the reply correctly says the
   instructions don't give it (they point to Form G-1055), but it's labeled `answer` instead of `not_covered`. The
   content is right; the label is off. Out-of-scope scored 3 of 8 under my strict rule.
+- **"What if someone uploads a PDF with a prompt injection in it?"** "No AI ever reads the upload. Code reads only the
+  form fields and the footer, and the file must have exactly the fields of the official blank form from uscis.gov,
+  so any other PDF is rejected. The values are only compared by rules in code and never go into a message to the
+  model. In chat, passages are treated as data, and grounding is checked in code."
+- **"How do you change how the agent behaves?"** "Its instructions are a Markdown file, `prompts/clearpath-agent.md`.
+  I edit it and restart the API. Rules the code depends on, like grounding and the search limit, stay in code."
 - **"What if USCIS updates a form?"** Download the new PDF and re-run ingestion. The edition date is stored with
   each chunk and shown in every citation, and the vector index rebuilds automatically when the chunks change.
 - **"How would you scale to 10,000 users?"** The API keeps no state between requests (chats are in Postgres), so I'd
@@ -302,7 +309,7 @@ Earlier: *"I'm a US citizen. Can I sponsor my brother?"* Now: *"What about my mo
 - **"What was hardest?"** The vocabulary gap ("green card"), a chunking bug where a rule about Form I-130A was
   buried at the end of another section, and catching the agent answering from memory.
 - **"How does form review work? Is it AI?"** No, on purpose. The I-765 is a fillable PDF with 161 named fields,
-  so code reads exactly what was typed and 29 fixed rules check it (one reason selected, a real mm/dd/yyyy birth
+  so code reads exactly what was typed and 28 fixed rules check it (one reason selected, a real mm/dd/yyyy birth
   date, a 9-digit A-Number…). Each rule cites the instruction it comes from. An AI could miss an error or invent
   one, and on a legal form either could hurt someone. I tested it with 35 planted mistakes on fake forms: all found,
   each at exactly its location, and a correct form gets no complaints.
@@ -320,8 +327,12 @@ Earlier: *"I'm a US citizen. Can I sponsor my brother?"* Now: *"What about my mo
 - **"Why is `user_id` the primary key of `user_profile`?"** "Each user has at most one set of details, so the
   user's ID is the key. That makes 'one profile per user' a rule the database enforces, and saving again just
   replaces the row (`INSERT … ON CONFLICT DO UPDATE`)."
-- **"What would you do next?"** Encrypt the saved details, per-user usage limits, more forms in the review (I-130,
-  I-485), and testing with real users.
+- **"How does My details know which questions to ask?"** "One file, `profiles/form_layouts.py`, says where each
+  detail goes on each form. The API tells the page which details each form uses, so the details on every form show
+  first and ticking a form adds its own questions. At startup every field name is checked against the official
+  PDFs, so a new edition that renames a field stops the app instead of leaving a box empty."
+- **"What would you do next?"** Encrypt the saved details, per-user usage limits, every-item checks for the other
+  forms in the review (I-130, I-485), and testing with real users.
 - **"Why not fine-tune a model?"** Forms change, and fine-tuning can't cite a page. RAG can be updated just by
   re-reading the PDF.
 
@@ -360,7 +371,7 @@ I'd add before putting it online, because every message is paid with my OpenAI k
 | Password | **8 to 200** characters | `accounts/passwords.py` |
 | Email | up to **254** characters, one account per email | `accounts/models.py` + UNIQUE in the database |
 | Chat title | first **80** characters of the first question | `history/service.py` |
-| Uploaded form | PDF only, at most **5 MB**, Form I-765 only; read in memory, never stored | `review/service.py` |
+| Uploaded form | PDF only, at most **5 MB**, an official I-130, I-131, I-485 or I-765 (same edition, same fields); read in memory, never stored | `review/service.py`, `review/official_forms.py` |
 
 So the **most one message can cost** is about 3 model calls (2 searches + the reply), roughly **$0.005**.
 

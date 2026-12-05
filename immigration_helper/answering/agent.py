@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from immigration_helper.answering.answer import Answer, Citation, ReplyKind
-from immigration_helper.answering.prompt import AGENT_PROMPT, REPLY_SCHEMA, SEARCH_TOOL, format_passages
+from immigration_helper.answering.prompt import REPLY_SCHEMA, SEARCH_TOOL, format_passages
 from immigration_helper.chat_model import NO_USAGE, ToolCall, ToolChatModel
 from immigration_helper.models import Chunk, FormId
 from immigration_helper.retrieval import FormFilterRetriever, Retriever
@@ -41,13 +41,15 @@ class InstructionSearch:
 
 
 class Agent:
-    def __init__(self, chat_model: ToolChatModel, search: InstructionSearch):
+    def __init__(self, chat_model: ToolChatModel, search: InstructionSearch, instructions: str):
+        """``instructions`` is the system prompt, normally from prompts/clearpath-agent.md."""
         self._chat_model = chat_model
         self._search = search
+        self._instructions = instructions
 
     def reply(self, message: str, history: Sequence[PriorMessage] = ()) -> Answer:
         messages = [
-            {"role": "system", "content": AGENT_PROMPT},
+            {"role": "system", "content": self._instructions},
             *({"role": prior.role, "content": prior.text} for prior in history[-HISTORY_MESSAGES:]),
             {"role": "user", "content": message},
         ]

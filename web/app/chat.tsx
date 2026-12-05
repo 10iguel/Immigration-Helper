@@ -17,13 +17,23 @@ const EXAMPLES = [
   "I have a green card and need to live abroad for about 18 months. How do I make sure I can come back?",
 ];
 
+const INTRO = "Ask about Forms I-130, I-131, I-485 or I-765. Your chat is saved, and you can ask follow-up questions";
+
+// A question asked from outside the chat, e.g. "Ask about this" next to a problem in a form; a new id asks it.
+export type OutsideQuestion = { text: string; id: number };
+
 type ChatProps = {
   conversationId: number | null; // null starts a new conversation with the first question
   onSaved: (conversationId: number) => void;
   onSessionExpired: () => void;
+  intro?: string;
+  examples?: string[];
+  question?: OutsideQuestion | null;
 };
 
-export function Chat({ conversationId: openedId, onSaved, onSessionExpired }: ChatProps) {
+export function Chat({
+  conversationId: openedId, onSaved, onSessionExpired, intro = INTRO, examples = EXAMPLES, question = null,
+}: ChatProps) {
   const [conversationId, setConversationId] = useState(openedId);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(openedId !== null);
@@ -51,6 +61,12 @@ export function Chat({ conversationId: openedId, onSaved, onSessionExpired }: Ch
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, pending]);
+
+  useEffect(() => {
+    if (question) send(question.text);
+    // Asks each outside question once, when it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [question?.id]);
 
   async function send(question: string) {
     const text = question.trim();
@@ -89,10 +105,9 @@ export function Chat({ conversationId: openedId, onSaved, onSessionExpired }: Ch
         {loading && <p className={styles.empty}>Loading conversation…</p>}
         {!loading && messages.length === 0 && (
           <div className={styles.empty}>
-            <p>Ask about Forms I-130, I-131, I-485 or I-765. Your chat is saved, and you can ask follow-up questions
-              like &ldquo;what about my mom?&rdquo;</p>
+            <p>{intro}</p>
             <div className={styles.examples}>
-              {EXAMPLES.map((example) => (
+              {examples.map((example) => (
                 <button key={example} type="button" className={styles.example} onClick={() => send(example)}>
                   {example}
                 </button>
